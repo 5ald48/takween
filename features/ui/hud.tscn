@@ -306,6 +306,23 @@ text = "[color=#8fb4ff]LMB[/color] draw    [color=#8fb4ff]RMB[/color] erase    [
 fit_content = true
 scroll_active = false
 
+[node name="Reactions" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+metadata/_tab_index = 2
+
+[node name="ReactionHint" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/Reactions"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "What happens when two materials touch. Chances are per tick, for one random neighbor cell."
+autowrap_mode = 3
+
+[node name="ReactionList" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/Reactions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
 [node name="StatsBar" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 anchors_preset = 12

@@ -1,7 +1,7 @@
 # Project overview
 
-**Sandfall** is a falling-sand sandbox made in Godot 4 (project targets 4.7, GL Compatibility
-renderer) in pure GDScript: no shaders, no C#, no native code.
+**Takween** (formerly Sandfall) is a falling-sand sandbox made in Godot 4 (project targets 4.7,
+GL Compatibility renderer) in pure GDScript: no shaders, no C#, no native code.
 
 The player paints materials onto a 480 x 320 cell map and watches them interact.
 
@@ -13,7 +13,17 @@ The player paints materials onto a 480 x 320 cell map and watches them interact.
 - **Materials**: 21 materials defined as `MaterialData` resources (sand, water, stone, wood,
   fire, oil, steam, lava, acid, plant, gunpowder, ice, snow, dirt, salt, coal, ash, mud,
   metal, glass, TNT).
-- **UI**: tool panel, stats bar, toast messages.
+- **UI**: tool panel, stats bar, toast messages, Reactions tab.
 
-See `README.md` for controls and the material behavior table, `ARCHITECTURE.md` for how the
-pieces connect.
+## Docs index
+
+| File | Contents |
+|---|---|
+| `CONTROLS.md` | Keyboard and mouse controls, tools |
+| `MATERIALS.md` | Behavior of every material, how to add one |
+| `ARCHITECTURE.md` | Scene tree, folders, data flow, design rules |
+| `SYSTEMS.md` | How each system works (tick, chunks, undo, save/load, view) |
+| `PERFORMANCE.md` | Measurements, why it is fast, threading |
+| `DEVELOPMENT_LOG.md` | History of changes |
+| `TODO.md` | Planned work |
+| `BUGS.md` | Known bugs and limitations |

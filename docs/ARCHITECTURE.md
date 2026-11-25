@@ -14,14 +14,35 @@ never reach into their parent.
 
 ## Folders
 
-| Path | Purpose |
-|---|---|
-| `main.tscn`, `main.gd` | Entry scene, signal wiring, stats bar text |
-| `features/simulation/` | `sand_world.gd` (grid, chunks, commands, undo, save/load, threads), `sim_tables.gd` (lookup tables built from material resources), `sim_thread.gd` (dedicated tick thread) |
-| `features/world/` | `world_view` (drawing, zoom/pan, mouse input to commands), `cursor_overlay.gd` (brush outline, line/box preview) |
-| `features/ui/` | `hud` (panel, stats, toasts; emits signals only), `theme.tres` |
-| `resources/` | `material_data.gd`, `material_library.gd/.tres`, `materials/*.tres` |
-| `addons/ziva_agent` | Third-party editor add-on, not part of the game |
+```
+main.tscn / main.gd            wires the three parts together (signals only)
+features/
+  simulation/
+    sand_world.gd              the simulation: grid, chunks, commands, undo, save/load, threads
+    sim_tables.gd              lookup tables built from the material resources
+    sim_thread.gd              dedicated thread that runs the simulation tick
+  world/
+    world_view.tscn / .gd      draws the map, zoom/pan, turns mouse input into commands
+    cursor_overlay.gd          brush outline and line/box preview
+  ui/
+    hud.tscn / .gd             tool panel, stats bar, toast messages (emits signals only)
+    reaction_catalog.gd        reaction list for the Reactions tab
+    theme.tres                 project-wide theme
+resources/
+  material_data.gd             MaterialData resource (one per material)
+  material_library.gd / .tres  the list of all materials
+  materials/*.tres             sand.tres, water.tres, acid.tres, ...
+addons/ziva_agent              third-party editor add-on, not part of the game
+```
+
+## Design rules
+
+- **Call down, signal up.** `Main` connects `Hud` -> `WorldView` / `SandWorld` with signals;
+  the children never reach into their parents.
+- **`SandWorld` knows nothing about rendering or UI.** It receives commands (`queue_stroke`,
+  `queue_rect`, `queue_fill`, `queue_undo`, ...) and emits `frame_ready` with RGBA pixels.
+- **Data lives in resources.** Toolbar buttons, colors and simulation tables are generated from
+  `MaterialData` resources.
 
 ## Data flow
 
@@ -41,6 +62,8 @@ never reach into their parent.
 
 ## Threading
 
+See `PERFORMANCE.md` for the full explanation. Short version:
+
 - The whole tick runs on `SimThread`; the result shows one frame later.
 - Inside a tick, awake chunks run on `WorkerThreadPool` in 4 checkerboard phases. No reaction
   may reach further than 6 cells, which keeps chunks of the same phase independent.
@@ -51,7 +74,7 @@ never reach into their parent.
 
 ## Rules for changes
 
-- New material: see "Adding a material" in `README.md`.
+- New material: see `MATERIALS.md`, "Adding a material".
 - New behavior goes in `SandWorld._simulate_chunk` with a reaction function; keep reactions
   within a few cells.
 - Data lives in Resources; save files only in `user://`.

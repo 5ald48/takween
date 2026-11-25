@@ -62,6 +62,7 @@ const HELP_HIDE: String = "Hide controls  (H)"
 @onready var _current_info: Label = %CurrentInfo
 @onready var _help_toggle: Button = %HelpToggle
 @onready var _help: RichTextLabel = %Help
+@onready var _reaction_list: VBoxContainer = %ReactionList
 
 var _material_group: ButtonGroup = ButtonGroup.new()
 var _tool_group: ButtonGroup = ButtonGroup.new()
@@ -71,6 +72,7 @@ var _material_data: Dictionary[int, MaterialData] = {}
 var _tool_buttons: Array[Button] = []
 var _toast_tween: Tween
 var _swatch_style: StyleBoxFlat = StyleBoxFlat.new()
+var _chip_textures: Dictionary[int, ImageTexture] = {}
 
 var _cur_material: int = 0
 var _cur_tool: int = 0
@@ -84,6 +86,7 @@ func _ready() -> void:
 
 	_build_material_buttons()
 	_build_tool_buttons()
+	_build_reaction_list()
 	for slot in SLOT_COUNT:
 		_slot_option.add_item("Slot %d" % (slot + 1))
 
@@ -246,6 +249,78 @@ func _swatch(data: MaterialData) -> ImageTexture:
 			c.a = clampf(0.5 - outside, 0.0, 1.0)
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
+
+
+## Fills the Reactions tab from ReactionCatalog: one card per reaction, grouped under headers.
+func _build_reaction_list() -> void:
+	var by_id: Dictionary[int, MaterialData] = {}
+	for data: MaterialData in library.materials:
+		by_id[data.id] = data
+	var current_group: String = ""
+	for reaction: ReactionCatalog.Reaction in ReactionCatalog.build(library):
+		if reaction.group != current_group:
+			current_group = reaction.group
+			var header := Label.new()
+			header.text = current_group
+			header.theme_type_variation = &"HeaderLabel"
+			_reaction_list.add_child(header)
+		_reaction_list.add_child(_make_reaction_card(reaction, by_id))
+
+
+func _make_reaction_card(reaction: ReactionCatalog.Reaction, by_id: Dictionary[int, MaterialData]) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.theme_type_variation = &"CardPanel"
+	card.mouse_filter = Control.MOUSE_FILTER_PASS   # let the mouse wheel scroll the panel
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	card.add_child(box)
+
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 10)
+	flow.add_theme_constant_override("v_separation", 4)
+	box.add_child(flow)
+	_add_chips(flow, reaction.inputs_a, by_id)
+	if not reaction.inputs_b.is_empty():
+		var plus := Label.new()
+		plus.text = "+"
+		flow.add_child(plus)
+		_add_chips(flow, reaction.inputs_b, by_id)
+
+	var result := Label.new()
+	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	result.add_theme_font_size_override("font_size", 13)
+	result.text = reaction.result
+	if not reaction.chance.is_empty():
+		result.text += "  (%s)" % reaction.chance
+	box.add_child(result)
+	return card
+
+
+## A color swatch plus the material name.
+func _add_chips(parent: Container, ids: Array[int], by_id: Dictionary[int, MaterialData]) -> void:
+	for id in ids:
+		var data: MaterialData = by_id.get(id)
+		if data == null:
+			continue
+		var chip := HBoxContainer.new()
+		chip.add_theme_constant_override("separation", 4)
+		var icon := TextureRect.new()
+		icon.texture = _chip_texture(data)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(icon)
+		var name_label := Label.new()
+		name_label.text = data.display_name
+		name_label.add_theme_font_size_override("font_size", 14)
+		chip.add_child(name_label)
+		parent.add_child(chip)
+
+
+func _chip_texture(data: MaterialData) -> ImageTexture:
+	if not _chip_textures.has(data.id):
+		_chip_textures[data.id] = _swatch(data)
+	return _chip_textures[data.id]
 
 
 func _refresh_current() -> void:

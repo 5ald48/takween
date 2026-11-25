@@ -1,0 +1,85 @@
+class_name ReactionCatalog
+extends RefCounted
+## Readable list of every reaction in the simulation, shown in the Reactions tab of the HUD.
+##
+## Reactions that depend on material data (ignite_chance, explosive, dissolvable) are generated
+## from the MaterialLibrary, so a new material with those fields shows up here by itself.
+## Reactions that are hard-coded in SandWorld are listed by hand below: when you add or change
+## one in SandWorld, update the matching entry here too.
+
+const SAND: int = MaterialData.Id.SAND
+const WATER: int = MaterialData.Id.WATER
+const FIRE: int = MaterialData.Id.FIRE
+const STEAM: int = MaterialData.Id.STEAM
+const LAVA: int = MaterialData.Id.LAVA
+const ACID: int = MaterialData.Id.ACID
+const PLANT: int = MaterialData.Id.PLANT
+const ICE: int = MaterialData.Id.ICE
+const SALT: int = MaterialData.Id.SALT
+
+
+## One row of the tab: "inputs_a + inputs_b -> result". inputs_b may be empty
+## (a material that reacts on its own, like steam or an explosive).
+class Reaction:
+	var group: String = ""
+	var inputs_a: Array[int] = []
+	var inputs_b: Array[int] = []
+	var result: String = ""
+	var chance: String = ""
+
+	func _init(p_group: String, a: Array, b: Array, p_result: String, p_chance: String = "") -> void:
+		group = p_group
+		inputs_a.assign(a)
+		inputs_b.assign(b)
+		result = p_result
+		chance = p_chance
+
+
+## Reactions of the same group are added next to each other, because the HUD starts a new
+## header whenever the group changes.
+static func build(library: MaterialLibrary) -> Array[Reaction]:
+	var ignitable: Array[MaterialData] = []
+	var ignitable_ids: Array[int] = []
+	var explosive_ids: Array[int] = []
+	var dissolvable_ids: Array[int] = []
+	for data: MaterialData in library.materials:
+		if data.ignite_chance > 0:
+			ignitable.append(data)
+			ignitable_ids.append(data.id)
+		if data.explosive:
+			explosive_ids.append(data.id)
+		if data.dissolvable:
+			dissolvable_ids.append(data.id)
+
+	var list: Array[Reaction] = []
+
+	# --- Fire: ignites by the material's own chance, boils water
+	for data: MaterialData in ignitable:
+		var outcome: String = "Explodes" if data.explosive else "Catches fire"
+		list.append(Reaction.new("FIRE", [FIRE], [data.id], outcome, "%d%% per tick" % data.ignite_chance))
+	list.append(Reaction.new("FIRE", [FIRE], [WATER], "The water turns into steam and the fire goes out"))
+
+	# --- Lava: ignites everything flammable at once
+	list.append(Reaction.new("LAVA", [LAVA], [WATER], "The water turns into steam and the lava cools into stone"))
+	list.append(Reaction.new("LAVA", [LAVA], [SAND], "The sand melts into glass", "8% per tick"))
+	if not ignitable_ids.is_empty():
+		list.append(Reaction.new("LAVA", [LAVA], ignitable_ids, "Sets it on fire at once (explosives detonate)"))
+
+	# --- Acid
+	if not dissolvable_ids.is_empty():
+		list.append(Reaction.new("ACID", [ACID], dissolvable_ids,
+				"Eats the material. The acid is used up about half the time.", "20% per tick"))
+
+	# --- Water, ice and plants
+	list.append(Reaction.new("WATER", [SALT], [WATER], "The salt dissolves into water", "15% per tick"))
+	list.append(Reaction.new("WATER", [PLANT], [WATER], "The plant spreads into the water and sprouts upward", "2% per tick"))
+	list.append(Reaction.new("WATER", [ICE], [WATER], "The water freezes into ice", "2% per tick"))
+	list.append(Reaction.new("WATER", [ICE], [FIRE, LAVA], "The ice melts into water", "25% per tick"))
+	list.append(Reaction.new("WATER", [STEAM], [], "Condenses back into water (0.3% per tick) or fades away (0.2% per tick)"))
+
+	# --- Explosions
+	if not explosive_ids.is_empty():
+		var blast: String = "When ignited: blast of radius %d. Stone survives, everything else in range is destroyed or turns into fire." % SandWorld.BLAST_RADIUS
+		list.append(Reaction.new("EXPLOSIVES", explosive_ids, [], blast))
+
+	return list
