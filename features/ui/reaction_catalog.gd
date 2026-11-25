@@ -16,6 +16,7 @@ const ACID: int = MaterialData.Id.ACID
 const PLANT: int = MaterialData.Id.PLANT
 const ICE: int = MaterialData.Id.ICE
 const SALT: int = MaterialData.Id.SALT
+const TNT: int = MaterialData.Id.TNT
 
 
 ## One row of the tab: "inputs_a + inputs_b -> result". inputs_b may be empty
@@ -41,13 +42,17 @@ static func build(library: MaterialLibrary) -> Array[Reaction]:
 	var ignitable: Array[MaterialData] = []
 	var ignitable_ids: Array[int] = []
 	var explosive_ids: Array[int] = []
+	var tnt_ids: Array[int] = []
 	var dissolvable_ids: Array[int] = []
 	for data: MaterialData in library.materials:
 		if data.ignite_chance > 0:
 			ignitable.append(data)
 			ignitable_ids.append(data.id)
 		if data.explosive:
-			explosive_ids.append(data.id)
+			if data.id == TNT:
+				tnt_ids.append(data.id)
+			else:
+				explosive_ids.append(data.id)
 		if data.dissolvable:
 			dissolvable_ids.append(data.id)
 
@@ -78,6 +83,9 @@ static func build(library: MaterialLibrary) -> Array[Reaction]:
 	list.append(Reaction.new("WATER", [STEAM], [], "Condenses back into water (0.3% per tick) or fades away (0.2% per tick)"))
 
 	# --- Explosions
+	if not tnt_ids.is_empty():
+		var tnt_blast: String = "When ignited: a fireball that grows to radius %d over a few ticks. Destroys everything except stone, throws sand and water outward, and sets off other explosives in range." % SandWorld.TNT_BLAST_RADIUS
+		list.append(Reaction.new("EXPLOSIVES", tnt_ids, [], tnt_blast))
 	if not explosive_ids.is_empty():
 		var blast: String = "When ignited: blast of radius %d. Stone survives, everything else in range is destroyed or turns into fire." % SandWorld.BLAST_RADIUS
 		list.append(Reaction.new("EXPLOSIVES", explosive_ids, [], blast))

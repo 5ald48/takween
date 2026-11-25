@@ -6,6 +6,15 @@ that kind (powder, liquid, gas, static, plus reactions such as acid, plant, ice,
 explosions). Sand/liquid movement is inlined in one loop for speed. Randomness comes from a
 precomputed table, not `randi()`.
 
+## Explosions
+Gunpowder explodes instantly in a radius of 5 (`_explode`), inside the parallel chunk phase.
+TNT starts a *blast* instead (`_spawn_blast`): a ring that grows 2 cells per tick up to radius 20.
+Blasts are advanced at the end of `step()` by `_advance_blasts()`, on one thread after all chunks
+finished, so their radius is not limited by the 16-cell gap between parallel chunks. Each ring
+destroys cells (more near the core), fills empty cells with fire, throws loose cells outward and
+sets off other explosives, which start their own blasts. Stone and the border survive. At most
+`MAX_BLASTS` (40) blasts run at full size; extra ones shrink to radius 8 to keep chains cheap.
+
 ## Chunks
 16 x 16 cells. A chunk is simulated only if something changed in it or next to it. Fire, gas
 and lava keep their chunk awake.

@@ -1,6 +1,11 @@
 # Development log
 
 ## 2026-11-26
+- TNT now makes a real explosion: a fireball that grows to radius 20 over a few ticks (was an
+  instant radius-5 circle that mostly just looked like fire). It destroys everything except
+  stone, throws sand/water/lava outward and chains with other TNT. New code in `sand_world.gd`
+  (`_spawn_blast`, `_advance_blasts`, `_blast_ring`, `_blast_cell`), `reaction_catalog.gd`,
+  `MATERIALS.md`, `SYSTEMS.md`. Gunpowder is unchanged. Not run yet: needs a test in the editor.
 - Renamed the project from **Sandfall** to **Takween**: `config/name` in `project.godot`, README
   and docs. The folder name `sandfall` and the save file names (`sandfall_slot*.save`) were not
   changed. Because the user data folder follows the project name, existing saves now live in

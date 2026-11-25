@@ -22,7 +22,7 @@
 | Mud | Thick liquid. Sinks through water, spreads sideways. |
 | Metal | Static and solid. Acid cannot dissolve it (explosions still destroy it, only stone survives). |
 | Glass | Static and solid. Made when lava melts sand. Acid cannot dissolve it. Explosions still destroy it. |
-| TNT | Static block. Explodes (radius 5) when fire or lava touches it. Explosions chain. |
+| TNT | Static block. When fire or lava touches it, a fireball grows to radius 20 over a few ticks: everything except stone is destroyed or turns into fire, sand and water are thrown outward, and other TNT in range chains. |
 
 Heavier materials sink through lighter ones (sand sinks in water, oil floats on water, and so on).
 
