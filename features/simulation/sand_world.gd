@@ -1,0 +1,811 @@
+class_name SandWorld
+extends Node
+## The falling-sand simulation: grid, chunks, command queue and the threaded tick loop.
+## It knows nothing about rendering or UI. It emits frame_ready with RGBA pixels, and other
+## nodes send it commands (strokes, shapes, fill, undo, save/load) through queue_*() methods.
+##
+## Threading model (when use_threads is on):
+##  * the whole tick runs on a dedicated SimThread, so it overlaps the main thread's
+##    rendering and UI work (pipelining: you see the result one tick later)
+##  * inside a tick, awake chunks are spread over WorkerThreadPool workers using a
+##    4-phase checkerboard; same-phase chunks are a full chunk apart, so they never touch
+##    (no reaction reaches further than 6 cells, a chunk is 16)
+##  * the main thread only touches the grid while the sim thread is idle: commands are
+##    queued and applied at the tick boundary
+
+signal frame_ready(pixels: PackedByteArray)
+signal message(text: String)
+
+const W: int = 480
+const H: int = 320
+const SW: int = W + 2    # padded width: a 1-cell border removes all bounds checks
+const SH: int = H + 2
+
+const CHUNK: int = 16
+const CHUNKS_X: int = 30   # W / CHUNK
+const CHUNKS_Y: int = 20   # H / CHUNK
+const TOTAL_CHUNKS: int = CHUNKS_X * CHUNKS_Y
+
+const EMPTY: int = MaterialData.Id.EMPTY
+const SAND: int = MaterialData.Id.SAND
+const GLASS: int = MaterialData.Id.GLASS
+const SALT: int = MaterialData.Id.SALT
+const WATER: int = MaterialData.Id.WATER
+const STONE: int = MaterialData.Id.STONE
+const FIRE: int = MaterialData.Id.FIRE
+const STEAM: int = MaterialData.Id.STEAM
+const LAVA: int = MaterialData.Id.LAVA
+const PLANT: int = MaterialData.Id.PLANT
+const ICE: int = MaterialData.Id.ICE
+const BORDER: int = MaterialData.BORDER_ID
+const ID_MASK: int = MaterialData.ID_MASK
+
+const KIND_POWDER: int = MaterialData.Kind.POWDER
+const KIND_LAVA: int = MaterialData.Kind.LAVA
+const KIND_FIRE: int = MaterialData.Kind.FIRE
+const KIND_GAS: int = MaterialData.Kind.GAS
+const KIND_ACID: int = MaterialData.Kind.ACID
+const KIND_PLANT: int = MaterialData.Kind.PLANT
+
+const BLAST_RADIUS: int = 5
+const MAX_UNDO: int = 24
+const SAVE_MAGIC: int = 0x53414E32   # "SAN2" (5-bit ids; older saves are not compatible)
+
+enum Cmd { STROKE, RECT, FILL, CLEAR, SNAPSHOT, UNDO, REDO, SAVE, LOAD }
+const CMD_SIZE: int = 7              # cmd + 6 parameters
+
+@export var library: MaterialLibrary
+
+var paused: bool = false
+var use_threads: bool = true
+var speed: float = 1.0            # ticks per physics frame (0.25 .. 4)
+var workers: int = 1
+var sim_ms: float = 0.0           # smoothed tick time
+var active_chunks: int = 0
+
+var _tables: SimTables
+var _col: PackedInt32Array
+var _kind_of: PackedByteArray
+var _rise: PackedByteArray
+var _enter: PackedByteArray
+var _ignite: PackedByteArray
+var _boom: PackedByteArray
+var _dissolvable: PackedByteArray
+var _rnd: PackedInt32Array
+var _offs4: PackedInt32Array = PackedInt32Array([-SW, SW, -1, 1])
+var _max_id: int = 0
+
+var _grid: PackedByteArray = PackedByteArray()      # low 4 bits id, high 4 bits shade
+var _moved: PackedByteArray = PackedByteArray()     # cell already moved this tick
+var _pix: PackedInt32Array = PackedInt32Array()     # one RGBA int32 per cell
+var _changed: PackedByteArray = PackedByteArray()   # chunk flags: something happened here
+var _active: PackedByteArray = PackedByteArray()    # chunk flags: simulate this tick
+
+var _order: PackedInt32Array = PackedInt32Array()   # work list, grouped by phase
+var _offs: PackedInt32Array = PackedInt32Array()
+var _phase_start: PackedInt32Array = PackedInt32Array([0, 0, 0, 0, 0])
+var _cur_base: int = 0
+var _ltr: bool = true
+var _frame: int = 0
+
+var _cmds: PackedInt32Array = PackedInt32Array()
+var _undo_stack: Array[PackedByteArray] = []
+var _redo_stack: Array[PackedByteArray] = []
+var _budget: float = 0.0
+var _step_once: bool = false
+var _ticks_to_run: int = 0
+var _dirty: bool = true
+var _runner: SimThread = SimThread.new()
+
+
+func _ready() -> void:
+	assert(CHUNKS_X * CHUNK == W and CHUNKS_Y * CHUNK == H, "W and H must be multiples of CHUNK")
+	assert(library != null, "SandWorld needs a MaterialLibrary")
+	_tables = SimTables.new(library)
+
+	_col = _tables.col
+	_kind_of = _tables.kind_of
+	_rise = _tables.rise
+	_enter = _tables.enter
+	_ignite = _tables.ignite
+	_boom = _tables.boom
+	_dissolvable = _tables.dissolvable
+	_rnd = _tables.rnd
+	for data in library.materials:
+		_max_id = maxi(_max_id, data.id)
+
+	_grid.resize(SW * SH)
+	_grid.fill(0)
+	_moved.resize(SW * SH)
+	_pix.resize(SW * SH)
+	_pix.fill(_col[0])
+
+	_changed.resize(TOTAL_CHUNKS)
+	_active.resize(TOTAL_CHUNKS)
+	_order.resize(TOTAL_CHUNKS)
+	_offs.resize(TOTAL_CHUNKS)
+	for x in SW:
+		_put(x, BORDER)
+		_put((SH - 1) * SW + x, BORDER)
+	for y in SH:
+		_put(y * SW, BORDER)
+		_put(y * SW + SW - 1, BORDER)
+
+	workers = clampi(OS.get_processor_count() - 1, 1, 32)
+	set_use_threads(not OS.has_feature("web") and OS.get_processor_count() > 1)
+
+
+func _exit_tree() -> void:
+	_runner.stop()
+
+
+# ---------------------------------------------------------------- public API
+
+func set_paused(value: bool) -> void:
+	paused = value
+
+
+func set_speed(value: float) -> void:
+	speed = clampf(value, 0.25, 4.0)
+
+
+## Advance exactly one tick while paused.
+func step_once() -> void:
+	_step_once = true
+
+
+func set_use_threads(value: bool) -> void:
+	_runner.wait_idle()
+	use_threads = value and not OS.has_feature("web")
+	if use_threads:
+		_runner.start(_run_ticks)
+
+
+## Cell coordinates below are interior coordinates (0..W-1, 0..H-1).
+## All of these are applied at the next tick boundary, in order. material_id 0 erases.
+func queue_stroke(from: Vector2i, to: Vector2i, material_id: int, brush: int) -> void:
+	_queue(Cmd.STROKE, from.x, from.y, to.x, to.y, material_id, brush)
+
+
+func queue_rect(from: Vector2i, to: Vector2i, material_id: int, filled: bool) -> void:
+	_queue(Cmd.RECT, from.x, from.y, to.x, to.y, material_id, 1 if filled else 0)
+
+
+func queue_fill(cell: Vector2i, material_id: int) -> void:
+	_queue(Cmd.FILL, cell.x, cell.y, 0, 0, material_id)
+
+
+func queue_clear() -> void:
+	_queue(Cmd.CLEAR)
+
+
+## Remember the current grid so the next change can be undone.
+func queue_snapshot() -> void:
+	_queue(Cmd.SNAPSHOT)
+
+
+func queue_undo() -> void:
+	_queue(Cmd.UNDO)
+
+
+func queue_redo() -> void:
+	_queue(Cmd.REDO)
+
+
+func queue_save(slot: int) -> void:
+	_queue(Cmd.SAVE, 0, 0, 0, 0, slot)
+
+
+func queue_load(slot: int) -> void:
+	_queue(Cmd.LOAD, 0, 0, 0, 0, slot)
+
+
+func _queue(cmd: int, p0: int = 0, p1: int = 0, p2: int = 0, p3: int = 0, p4: int = 0, p5: int = 0) -> void:
+	_cmds.append_array(PackedInt32Array([cmd, p0, p1, p2, p3, p4, p5]))
+
+
+# ---------------------------------------------------------------- tick scheduling
+
+func _physics_process(_delta: float) -> void:
+	_runner.wait_idle()            # previous tick finished (no-op in single-thread mode)
+	_apply_commands()
+	# Undo snapshots (_grid.duplicate()) share their buffer with _grid until the first write.
+	# That first write would copy the buffer, and worker threads must never trigger that
+	# copy at the same time, so force it here on the main thread, before any tick starts.
+	_grid[0] = BORDER
+
+	var ticks: int = 0
+	if paused:
+		if _step_once:
+			ticks = 1
+	else:
+		_budget += speed
+		ticks = int(_budget)
+		_budget -= float(ticks)
+	_step_once = false
+	_ticks_to_run = ticks
+
+	if use_threads:
+		_emit_frame()              # show the finished tick while the next one computes
+		if ticks > 0:
+			_runner.kick()
+	else:
+		_run_ticks()
+		_emit_frame()
+
+
+func _run_ticks() -> void:
+	for t in _ticks_to_run:
+		step()
+
+
+func _emit_frame() -> void:
+	if _dirty:
+		_dirty = false
+		frame_ready.emit(_pix.to_byte_array())
+
+
+func _apply_commands() -> void:
+	var i: int = 0
+	var count: int = _cmds.size()
+	while i < count:
+		var cmd: int = _cmds[i]
+		var a: Vector2i = Vector2i(_cmds[i + 1], _cmds[i + 2])
+		var b: Vector2i = Vector2i(_cmds[i + 3], _cmds[i + 4])
+		var mat: int = _cmds[i + 5]
+		var extra: int = _cmds[i + 6]
+		match cmd:
+			Cmd.STROKE:
+				_paint_line(a, b, mat, extra)
+			Cmd.RECT:
+				_paint_rect(a, b, mat, extra == 1)
+			Cmd.FILL:
+				_flood_fill(a.x, a.y, mat)
+			Cmd.CLEAR:
+				_push_undo()
+				_clear_all()
+			Cmd.SNAPSHOT:
+				_push_undo()
+			Cmd.UNDO:
+				_undo()
+			Cmd.REDO:
+				_redo()
+			Cmd.SAVE:
+				_save_slot(mat)
+			Cmd.LOAD:
+				_load_slot(mat)
+		i += CMD_SIZE
+	_cmds.clear()
+
+
+# ---------------------------------------------------------------- editing (main thread, sim idle)
+
+func _paint_line(a: Vector2i, b: Vector2i, id: int, brush: int) -> void:
+	var steps: int = maxi(maxi(absi(b.x - a.x), absi(b.y - a.y)), 1)
+	for s in steps + 1:
+		var p: Vector2 = Vector2(a).lerp(Vector2(b), float(s) / float(steps))
+		_paint_at(roundi(p.x), roundi(p.y), id, brush)
+
+
+func _paint_at(cx: int, cy: int, id: int, brush: int) -> void:
+	var solid: bool = _tables.solid_brush[id] == 1
+	var rr: int = brush * brush
+	for dy in range(-brush, brush + 1):
+		var y: int = cy + dy
+		if y < 0 or y >= H:
+			continue
+		for dx in range(-brush, brush + 1):
+			if dx * dx + dy * dy > rr:
+				continue
+			var x: int = cx + dx
+			if x < 0 or x >= W:
+				continue
+			var i: int = (y + 1) * SW + x + 1
+			if id == EMPTY:
+				if _grid[i] != 0:
+					_set_cell(x, y, 0)
+			elif _grid[i] == 0 and (solid or randi() % 3 == 0):
+				_set_cell(x, y, _make(id, randi()))
+
+
+func _paint_rect(a: Vector2i, b: Vector2i, id: int, filled: bool) -> void:
+	var ox0: int = mini(a.x, b.x)
+	var ox1: int = maxi(a.x, b.x)
+	var oy0: int = mini(a.y, b.y)
+	var oy1: int = maxi(a.y, b.y)
+	for y in range(maxi(oy0, 0), mini(oy1, H - 1) + 1):
+		for x in range(maxi(ox0, 0), mini(ox1, W - 1) + 1):
+			if not filled and x != ox0 and x != ox1 and y != oy0 and y != oy1:
+				continue
+			var i: int = (y + 1) * SW + x + 1
+			if id == EMPTY:
+				if _grid[i] != 0:
+					_set_cell(x, y, 0)
+			elif _grid[i] == 0:
+				_set_cell(x, y, _make(id, randi()))
+
+
+## Flood fill: replaces the connected region of the clicked material with id.
+func _flood_fill(x: int, y: int, id: int) -> void:
+	if x < 0 or x >= W or y < 0 or y >= H:
+		return
+	var start: int = (y + 1) * SW + x + 1
+	var target: int = _grid[start] & ID_MASK
+	if target == id:
+		return
+	var stack: PackedInt32Array = PackedInt32Array([start])
+	while not stack.is_empty():
+		var i: int = stack[stack.size() - 1]
+		stack.resize(stack.size() - 1)
+		if (_grid[i] & ID_MASK) != target:
+			continue
+		var v: int = 0 if id == EMPTY else _make(id, _rnd[i & 0xFFFF])
+		_grid[i] = v
+		_pix[i] = _col[v]
+		stack.append(i - 1)
+		stack.append(i + 1)
+		stack.append(i - SW)
+		stack.append(i + SW)
+	_changed.fill(1)
+	_dirty = true
+
+
+## Write a cell by interior coordinates and wake its chunk.
+func _set_cell(x: int, y: int, v: int) -> void:
+	var i: int = (y + 1) * SW + x + 1
+	_grid[i] = v
+	_pix[i] = _col[v]
+	_changed[(y >> 4) * CHUNKS_X + (x >> 4)] = 1
+	_dirty = true
+
+
+func _clear_all() -> void:
+	for y in H:
+		var row: int = (y + 1) * SW + 1
+		for x in W:
+			_grid[row + x] = 0
+			_pix[row + x] = _col[0]
+	_changed.fill(1)
+	_dirty = true
+
+
+func _rebuild_pix() -> void:
+	for i in _grid.size():
+		_pix[i] = _col[_grid[i]]
+	_changed.fill(1)
+	_dirty = true
+
+
+# ---------------------------------------------------------------- undo / redo
+
+func _push_undo() -> void:
+	_undo_stack.append(_grid.duplicate())
+	if _undo_stack.size() > MAX_UNDO:
+		_undo_stack.pop_front()
+	_redo_stack.clear()
+
+
+func _undo() -> void:
+	if _undo_stack.is_empty():
+		message.emit("Nothing to undo")
+		return
+	_redo_stack.append(_grid.duplicate())
+	_grid = _undo_stack.pop_back()
+	_rebuild_pix()
+
+
+func _redo() -> void:
+	if _redo_stack.is_empty():
+		message.emit("Nothing to redo")
+		return
+	_undo_stack.append(_grid.duplicate())
+	_grid = _redo_stack.pop_back()
+	_rebuild_pix()
+
+
+# ---------------------------------------------------------------- save / load
+
+func _slot_path(slot: int) -> String:
+	return "user://sandfall_slot%d.save" % slot
+
+
+func _save_slot(slot: int) -> void:
+	var raw: PackedByteArray = PackedByteArray()
+	for y in H:
+		var start: int = (y + 1) * SW + 1
+		raw.append_array(_grid.slice(start, start + W))
+	var packed: PackedByteArray = raw.compress(FileAccess.COMPRESSION_ZSTD)
+	var file: FileAccess = FileAccess.open(_slot_path(slot), FileAccess.WRITE)
+	if file == null:
+		message.emit("Save failed: %s" % error_string(FileAccess.get_open_error()))
+		return
+	file.store_32(SAVE_MAGIC)
+	file.store_32(W)
+	file.store_32(H)
+	file.store_32(raw.size())
+	file.store_buffer(packed)
+	file.close()
+	message.emit("Saved slot %d  (%d KB)" % [slot, int(packed.size() / 1024.0)])
+
+
+func _load_slot(slot: int) -> void:
+	var path: String = _slot_path(slot)
+	if not FileAccess.file_exists(path):
+		message.emit("Slot %d is empty" % slot)
+		return
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		message.emit("Load failed: %s" % error_string(FileAccess.get_open_error()))
+		return
+	var magic: int = file.get_32()
+	var w: int = file.get_32()
+	var h: int = file.get_32()
+	var raw_size: int = file.get_32()
+	if magic != SAVE_MAGIC or w != W or h != H or raw_size != W * H:
+		file.close()
+		message.emit("Slot %d is not compatible with this map" % slot)
+		return
+	var packed: PackedByteArray = file.get_buffer(file.get_length() - file.get_position())
+	file.close()
+	var raw: PackedByteArray = packed.decompress(raw_size, FileAccess.COMPRESSION_ZSTD)
+	if raw.size() != raw_size:
+		message.emit("Slot %d is corrupted" % slot)
+		return
+	_push_undo()
+	for y in H:
+		var row: int = (y + 1) * SW + 1
+		for x in W:
+			var v: int = raw[y * W + x]
+			if (v & ID_MASK) > _max_id:
+				v = 0              # never trust unknown ids from a file
+			_grid[row + x] = v
+	_rebuild_pix()
+	message.emit("Loaded slot %d" % slot)
+
+
+# ---------------------------------------------------------------- cell helpers
+
+func _make(id: int, r: int) -> int:
+	return id | (((r >> 12) & MaterialData.SHADE_MAX) << MaterialData.ID_BITS)
+
+
+func _put(i: int, v: int) -> void:
+	_grid[i] = v
+	_pix[i] = _col[v]
+
+
+func _swap(a: int, b: int) -> void:
+	var va: int = _grid[a]
+	var vb: int = _grid[b]
+	_grid[a] = vb
+	_grid[b] = va
+	_pix[a] = _col[vb]
+	_pix[b] = _col[va]
+	_moved[b] = 1
+
+
+# ---------------------------------------------------------------- one simulation tick
+
+## Runs one tick. Called on the SimThread (or on the main thread in single-thread mode).
+func step() -> void:
+	var t0: int = Time.get_ticks_usec()
+	_moved.fill(0)
+
+	# Wake every chunk that changed, plus its 8 neighbours.
+	_active.fill(0)
+	var any_changed: bool = false
+	for cy in CHUNKS_Y:
+		for cx in CHUNKS_X:
+			if _changed[cy * CHUNKS_X + cx] == 0:
+				continue
+			any_changed = true
+			for ay in range(maxi(cy - 1, 0), mini(cy + 2, CHUNKS_Y)):
+				for ax in range(maxi(cx - 1, 0), mini(cx + 2, CHUNKS_X)):
+					_active[ay * CHUNKS_X + ax] = 1
+	_changed.fill(0)
+	if any_changed:
+		_dirty = true
+
+	# Group awake chunks by checkerboard phase (parity of cx, cy).
+	var n: int = 0
+	for ph in 4:
+		_phase_start[ph] = n
+		for cy in range(ph >> 1, CHUNKS_Y, 2):
+			for cx in range(ph & 1, CHUNKS_X, 2):
+				if _active[cy * CHUNKS_X + cx] == 1:
+					_order[n] = (cy << 8) | cx
+					_offs[n] = randi() & 0xFFFF
+					n += 1
+	_phase_start[4] = n
+	active_chunks = n
+
+	_ltr = (_frame & 1) == 0
+	for pi in 4:
+		var ph: int = (pi + _frame) & 3    # rotate the phase order to avoid bias
+		var start: int = _phase_start[ph]
+		var count: int = _phase_start[ph + 1] - start
+		if count == 0:
+			continue
+		_cur_base = start
+		if use_threads and count >= 4:
+			var gid: int = WorkerThreadPool.add_group_task(_job, count, workers, true, "sand")
+			WorkerThreadPool.wait_for_group_task_completion(gid)
+		else:
+			for k in count:
+				_job(k)
+
+	_frame += 1
+	sim_ms = lerpf(sim_ms, float(Time.get_ticks_usec() - t0) / 1000.0, 0.1)
+
+
+func _job(k: int) -> void:
+	var n: int = _cur_base + k
+	var e: int = _order[n]
+	_simulate_chunk(e & 255, e >> 8, _offs[n])
+
+
+## Simulates one chunk. Safe to run in parallel with other chunks of the same phase.
+func _simulate_chunk(cx: int, cy: int, off: int) -> void:
+	var step_x: int = 1 if _ltr else -1
+	var first: int = 0 if _ltr else CHUNK - 1
+	var row0: int = (cy * CHUNK + 1) * SW + cx * CHUNK + 1 + first
+	var any: bool = false
+
+	for ry in range(CHUNK - 1, -1, -1):
+		var rowbase: int = row0 + ry * SW
+		for k in CHUNK:
+			var i: int = rowbase + k * step_x
+			var v: int = _grid[i]
+			var kind: int = _kind_of[v]
+			if kind == 0 or _moved[i] == 1:
+				continue
+			var r: int = _rnd[(off + i) & 0xFFFF]
+
+			if kind >= KIND_LAVA:
+				if kind == KIND_LAVA:
+					any = true      # lava, fire and gas keep their chunk awake
+					if _lava_react(i, r) or (r >> 8) % 100 < 70:
+						continue
+				elif kind == KIND_FIRE:
+					any = true
+					_fire(i, r)
+					continue
+				elif kind == KIND_GAS:
+					any = true
+					_gas(i, r)
+					continue
+				elif kind == KIND_ACID:
+					var res: int = _acid_react(i, r)
+					if res > 0:
+						any = true  # something to dissolve nearby: stay awake
+						if res == 2:
+							continue
+				elif kind == KIND_PLANT:
+					if _plant(i, r):
+						any = true
+					continue
+				else:               # ice
+					if _ice(i, r):
+						any = true
+					continue
+
+			# salt dissolves into water (checked here because it is a plain powder otherwise)
+			if (v & ID_MASK) == SALT:
+				if _salt_react(i, r):
+					any = true
+					continue
+
+			# powder, liquid, lava and acid: fall, slide diagonally, liquids spread sideways
+			var e: int = (v & ID_MASK) << 8
+			var tgt: int = -1
+			var below: int = i + SW
+			if _enter[e + _grid[below]] == 1:
+				tgt = below
+			else:
+				var d: int = ((r & 1) << 1) - 1
+				if _enter[e + _grid[below + d]] == 1 and _enter[e + _grid[i + d]] == 1:
+					tgt = below + d
+				elif _enter[e + _grid[below - d]] == 1 and _enter[e + _grid[i - d]] == 1:
+					tgt = below - d
+				elif kind != KIND_POWDER:
+					d = ((r >> 1) & 1) * 2 - 1
+					var j: int = i + d
+					if _enter[e + _grid[j]] == 1:
+						tgt = j
+						j += d
+						if _enter[e + _grid[j]] == 1:
+							tgt = j
+							j += d
+							if _enter[e + _grid[j]] == 1:
+								tgt = j
+					else:
+						j = i - d
+						if _enter[e + _grid[j]] == 1:
+							tgt = j
+							j -= d
+							if _enter[e + _grid[j]] == 1:
+								tgt = j
+								j -= d
+								if _enter[e + _grid[j]] == 1:
+									tgt = j
+
+			if tgt >= 0:
+				var vt: int = _grid[tgt]
+				_grid[tgt] = v
+				_grid[i] = vt
+				_pix[tgt] = _col[v]
+				_pix[i] = _col[vt]
+				_moved[tgt] = 1
+				any = true
+
+	if any:
+		_changed[cy * CHUNKS_X + cx] = 1
+
+
+# ---------------------------------------------------------------- reactions
+# Reactions only look at the 4 neighbours (and explosions reach BLAST_RADIUS + 1 cells),
+# well inside the 16-cell gap between chunks that run in parallel.
+
+## Sets a cell on fire, or detonates it if it is explosive.
+func _ignite_cell(n: int, r: int) -> void:
+	if _boom[_grid[n]] == 1:
+		_explode(n, r)
+	else:
+		_put(n, _make(FIRE, r))
+	_moved[n] = 1
+
+
+@warning_ignore("integer_division")
+func _explode(center: int, r: int) -> void:
+	var cx: int = center % SW
+	var cy: int = center / SW
+	for dy in range(-BLAST_RADIUS, BLAST_RADIUS + 1):
+		var y: int = cy + dy
+		if y < 0 or y >= SH:
+			continue
+		for dx in range(-BLAST_RADIUS, BLAST_RADIUS + 1):
+			if dx * dx + dy * dy > BLAST_RADIUS * BLAST_RADIUS:
+				continue
+			var x: int = cx + dx
+			if x < 0 or x >= SW:
+				continue
+			var j: int = y * SW + x
+			var t: int = _grid[j] & ID_MASK
+			if t == BORDER or t == STONE:
+				continue            # stone survives the blast
+			var rr: int = _rnd[(center + j) & 0xFFFF]
+			if t == EMPTY:
+				if rr % 100 < 35:
+					_put(j, _make(FIRE, rr))
+			elif (rr >> 8) % 100 < 60:
+				_put(j, _make(FIRE, rr))
+			else:
+				_put(j, 0)
+			_moved[j] = 1
+
+
+## Lava reacts with one random neighbour. Returns true if the lava cell turned to stone.
+func _lava_react(i: int, r: int) -> bool:
+	var n: int = i + _offs4[(r >> 4) & 3]
+	var nv: int = _grid[n]
+	if (nv & ID_MASK) == WATER:
+		_put(n, _make(STEAM, r))
+		_put(i, _make(STONE, r))
+		_moved[n] = 1
+		return true
+	elif (nv & ID_MASK) == SAND:
+		if (r >> 8) % 100 < 8:
+			_put(n, _make(GLASS, r))      # lava melts sand into glass
+			_moved[n] = 1
+	elif _ignite[nv] > 0:
+		_ignite_cell(n, r)
+	return false
+
+
+## Salt next to water dissolves (the salt cell becomes water). True = the cell changed.
+func _salt_react(i: int, r: int) -> bool:
+	var n: int = i + _offs4[(r >> 4) & 3]
+	if (_grid[n] & ID_MASK) != WATER:
+		return false
+	if (r >> 8) % 100 >= 15:
+		return false
+	_put(i, _make(WATER, r))
+	_moved[i] = 1
+	return true
+
+
+func _fire(i: int, r: int) -> void:
+	var chance: int = (r >> 8) % 100
+	var n: int = i + _offs4[(r >> 4) & 3]
+	var nv: int = _grid[n]
+	var ic: int = _ignite[nv]
+	if ic > 0:
+		if chance < ic:
+			_ignite_cell(n, r)
+	elif (nv & ID_MASK) == WATER:
+		_put(n, _make(STEAM, r))
+		_put(i, 0)
+		_moved[n] = 1
+		return
+	var life: int = (r >> 16) % 100
+	if life < 5:
+		_put(i, 0)
+		return
+	if life < 30:
+		_put(i, _make(FIRE, r))   # flicker: new shade
+	var up: int = i - SW
+	if _grid[up] == 0 and chance < 10:
+		_swap(i, up)
+
+
+func _gas(i: int, r: int) -> void:
+	var chance: int = (r >> 8) % 1000
+	if chance < 3:
+		_put(i, _make(WATER, r))   # condenses
+		return
+	if chance < 5:
+		_put(i, 0)                 # dissipates
+		return
+	var up: int = i - SW
+	if _rise[_grid[up]] == 1 and chance > 150:
+		_swap(i, up)
+		return
+	var d: int = ((r >> 1) & 1) * 2 - 1
+	if _grid[i + d] == 0:
+		_swap(i, i + d)
+	elif _grid[i - d] == 0:
+		_swap(i, i - d)
+
+
+## 0: nothing to dissolve nearby, 1: something is nearby but nothing happened,
+## 2: the acid dissolved its neighbour and was used up.
+func _acid_react(i: int, r: int) -> int:
+	var n: int = i + _offs4[(r >> 4) & 3]
+	if _dissolvable[_grid[n]] == 0:
+		return 0
+	if (r >> 8) % 100 >= 20:
+		return 1
+	_put(n, 0)
+	_moved[n] = 1
+	if (r >> 16) % 100 < 50:
+		_put(i, 0)
+		return 2
+	return 1
+
+
+## Plants spread through adjacent water (and sprout upward from it). True = keep awake.
+func _plant(i: int, r: int) -> bool:
+	var awake: bool = false
+	for k in 4:
+		var n: int = i + _offs4[k]
+		if (_grid[n] & ID_MASK) == WATER:
+			awake = true
+			if (r >> (8 + k * 4)) % 100 < 2:
+				_put(n, _make(PLANT, r))
+				_moved[n] = 1
+				break
+	if awake:
+		var up: int = i - SW
+		if _grid[up] == 0 and (r >> 16) % 1000 < 3:
+			_put(up, _make(PLANT, r))
+			_moved[up] = 1
+	return awake
+
+
+## Ice melts next to fire/lava and slowly freezes adjacent water. True = keep awake.
+func _ice(i: int, r: int) -> bool:
+	var awake: bool = false
+	for k in 4:
+		var n: int = i + _offs4[k]
+		var nt: int = _grid[n] & ID_MASK
+		if nt == FIRE or nt == LAVA:
+			if (r >> 8) % 100 < 25:
+				_put(i, _make(WATER, r))
+				return true
+			awake = true
+		elif nt == WATER:
+			awake = true
+			if (r >> (8 + k * 3)) % 100 < 2:
+				_put(n, _make(ICE, r))
+				_moved[n] = 1
+	return awake

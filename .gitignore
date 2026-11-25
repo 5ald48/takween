@@ -1,0 +1,26 @@
+# Godot 4 cache and generated files
+.godot/
+*.translation
+
+# Export output
+export/
+build/
+*.exe
+*.pck
+*.zip
+
+# Editor / OS junk
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Third-party editor add-on (binary DLLs, not part of the game)
+addons/ziva_agent/
+
+# Secrets
+*.key
+*.keystore
+.env
+
+# NOTE: do NOT ignore *.uid files, they must be committed.

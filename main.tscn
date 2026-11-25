@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1_main"]
+[ext_resource type="Script" path="res://features/simulation/sand_world.gd" id="2_world"]
+[ext_resource type="Resource" path="res://resources/material_library.tres" id="3_lib"]
+[ext_resource type="PackedScene" path="res://features/world/world_view.tscn" id="4_view"]
+[ext_resource type="PackedScene" path="res://features/ui/hud.tscn" id="5_hud"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1_main")
+
+[node name="SandWorld" type="Node" parent="."]
+script = ExtResource("2_world")
+library = ExtResource("3_lib")
+
+[node name="WorldView" parent="." instance=ExtResource("4_view")]
+
+[node name="Hud" parent="." instance=ExtResource("5_hud")]

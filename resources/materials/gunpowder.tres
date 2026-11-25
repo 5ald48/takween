@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MaterialData" format=3]
+
+[ext_resource type="Script" path="res://resources/material_data.gd" id="1_md"]
+
+[resource]
+script = ExtResource("1_md")
+id = 11
+display_name = "Gunpowder"
+kind = 1
+density = 4
+movable = true
+paintable = true
+solid_brush = false
+ignite_chance = 100
+explosive = true
+dissolvable = true
+color = Color(0.34, 0.3, 0.32, 1)
+use_gradient = false
+color_alt = Color(1, 1, 1, 1)
+shade_strength = 0.2

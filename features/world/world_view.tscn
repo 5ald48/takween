@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/world/world_view.gd" id="1_view"]
+[ext_resource type="Script" path="res://features/world/cursor_overlay.gd" id="2_overlay"]
+
+[node name="WorldView" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = -320.0
+grow_horizontal = 2
+grow_vertical = 2
+focus_mode = 0
+mouse_default_cursor_shape = 3
+clip_contents = true
+script = ExtResource("1_view")
+
+[node name="Canvas" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+texture_filter = 1
+centered = false
+region_enabled = true
+region_filter_clip_enabled = true
+
+[node name="Overlay" type="Node2D" parent="Canvas"]
+unique_name_in_owner = true
+script = ExtResource("2_overlay")

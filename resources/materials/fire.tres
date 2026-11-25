@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="MaterialData" format=3]
+
+[ext_resource type="Script" path="res://resources/material_data.gd" id="1_md"]
+
+[resource]
+script = ExtResource("1_md")
+id = 5
+display_name = "Fire"
+kind = 4
+density = 9
+movable = false
+paintable = true
+solid_brush = false
+color = Color(0.9, 0.2, 0.05, 1)
+use_gradient = true
+color_alt = Color(1, 0.85, 0.2, 1)
+shade_strength = 0.0

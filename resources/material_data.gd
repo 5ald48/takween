@@ -1,0 +1,51 @@
+class_name MaterialData
+extends Resource
+## One material of the sand simulation. Instances live in resources/materials/*.tres.
+## The simulation reads everything about a material from here (behaviour, density, colors).
+
+enum Id { EMPTY, SAND, WATER, STONE, WOOD, FIRE, OIL, STEAM, LAVA, ACID, PLANT, GUNPOWDER, ICE, SNOW, DIRT, SALT, COAL, ASH, MUD, METAL, GLASS, TNT }
+
+## A cell is one byte: the low ID_BITS bits are the material id, the rest is a random shade.
+const ID_BITS: int = 5
+const ID_MASK: int = 31
+## Shades are 0..SHADE_MAX (3 bits).
+const SHADE_MAX: int = 7
+
+## Id 31 is reserved for the indestructible border around the grid (usable ids: 0 - 30).
+const BORDER_ID: int = 31
+
+## Which behaviour the simulation runs for this material.
+enum Kind { INERT, POWDER, LIQUID, LAVA, FIRE, GAS, ACID, PLANT, ICE }
+
+@export var id: Id = Id.EMPTY
+@export var display_name: String = ""
+@export var kind: Kind = Kind.INERT
+## Heavier materials sink through lighter ones.
+@export var density: int = 0
+## Can this material be pushed aside by falling/rising cells?
+@export var movable: bool = false
+## Shown as a button in the toolbar.
+@export var paintable: bool = true
+## Brush fills every cell (true) or sprays randomly (false).
+@export var solid_brush: bool = false
+
+@export_group("Reactions")
+## Chance (percent per tick) that fire/lava next to this material ignites it.
+@export_range(0, 100) var ignite_chance: int = 0
+## Explodes instead of burning when ignited.
+@export var explosive: bool = false
+## Eaten by acid.
+@export var dissolvable: bool = false
+
+@export_group("Color")
+@export var color: Color = Color.WHITE
+@export var use_gradient: bool = false
+@export var color_alt: Color = Color.WHITE
+@export_range(0.0, 1.0) var shade_strength: float = 0.15
+
+
+## shade is 0..1 (each cell stores a random shade for variety).
+func color_for_shade(shade: float) -> Color:
+	if use_gradient:
+		return color.lerp(color_alt, shade)
+	return color.darkened(shade * shade_strength)

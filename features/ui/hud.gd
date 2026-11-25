@@ -1,0 +1,359 @@
+class_name Hud
+extends CanvasLayer
+## Toolbar and status bar. It only emits signals and shows what it is told:
+## it does not know about the simulation.
+
+signal material_selected(id: int)
+signal tool_selected(tool: int)
+signal brush_changed(size: int)
+signal speed_changed(speed: float)
+signal pause_toggled(paused: bool)
+signal step_requested
+signal clear_requested
+signal undo_requested
+signal redo_requested
+signal save_requested(slot: int)
+signal load_requested(slot: int)
+signal threads_toggled(enabled: bool)
+signal reset_view_requested
+signal fullscreen_requested
+
+const TOOL_NAMES: Array[String] = ["Brush", "Line", "Box", "Fill"]
+const TOOL_KEYS: Array[int] = [KEY_B, KEY_L, KEY_R, KEY_G]
+const TOOL_TIPS: Array[String] = [
+	"Brush (B): paint a circle",
+	"Line (L): drag to draw a line",
+	"Box (R): drag a rectangle, hold Shift for outline only",
+	"Fill (G): flood-fill the connected region",
+]
+const SLOT_COUNT: int = 3
+const SWATCH_SIZE: int = 20
+const SWATCH_RADIUS: float = 5.0
+const CATEGORY_NAMES: Array[String] = ["POWDERS", "LIQUIDS", "GASES AND FIRE", "SOLIDS AND OTHER"]
+const HELP_SHOW: String = "Show controls  (H)"
+const HELP_HIDE: String = "Hide controls  (H)"
+
+@export var library: MaterialLibrary
+
+@onready var _material_sections: VBoxContainer = %MaterialSections
+@onready var _tool_row: HBoxContainer = %ToolRow
+@onready var _brush_label: Label = %BrushLabel
+@onready var _brush_slider: HSlider = %BrushSlider
+@onready var _speed_label: Label = %SpeedLabel
+@onready var _speed_slider: HSlider = %SpeedSlider
+@onready var _undo_button: Button = %UndoButton
+@onready var _redo_button: Button = %RedoButton
+@onready var _step_button: Button = %StepButton
+@onready var _pause_button: Button = %PauseButton
+@onready var _clear_button: Button = %ClearButton
+@onready var _slot_option: OptionButton = %SlotOption
+@onready var _save_button: Button = %SaveButton
+@onready var _load_button: Button = %LoadButton
+@onready var _threads_check: CheckBox = %ThreadsCheck
+@onready var _stats_check: CheckBox = %StatsCheck
+@onready var _fullscreen_button: Button = %FullscreenButton
+@onready var _stats_bar: PanelContainer = %StatsBar
+@onready var _stats_label: Label = %StatsLabel
+@onready var _toast: PanelContainer = %Toast
+@onready var _toast_label: Label = %ToastLabel
+@onready var _paused_chip: Label = %PausedChip
+@onready var _current_swatch: Panel = %CurrentSwatch
+@onready var _current_name: Label = %CurrentName
+@onready var _current_info: Label = %CurrentInfo
+@onready var _help_toggle: Button = %HelpToggle
+@onready var _help: RichTextLabel = %Help
+
+var _material_group: ButtonGroup = ButtonGroup.new()
+var _tool_group: ButtonGroup = ButtonGroup.new()
+var _material_buttons: Array[Button] = []
+var _material_ids: Array[int] = []
+var _material_data: Dictionary[int, MaterialData] = {}
+var _tool_buttons: Array[Button] = []
+var _toast_tween: Tween
+var _swatch_style: StyleBoxFlat = StyleBoxFlat.new()
+
+var _cur_material: int = 0
+var _cur_tool: int = 0
+var _cur_brush: int = 4
+
+
+func _ready() -> void:
+	_swatch_style.set_corner_radius_all(9)
+	_swatch_style.set_border_width_all(2)
+	_current_swatch.add_theme_stylebox_override("panel", _swatch_style)
+
+	_build_material_buttons()
+	_build_tool_buttons()
+	for slot in SLOT_COUNT:
+		_slot_option.add_item("Slot %d" % (slot + 1))
+
+	_brush_slider.value_changed.connect(_on_brush_slider_value_changed)
+	_speed_slider.value_changed.connect(_on_speed_slider_value_changed)
+	_pause_button.toggled.connect(_on_pause_button_toggled)
+	_step_button.pressed.connect(step_requested.emit)
+	_clear_button.pressed.connect(clear_requested.emit)
+	_undo_button.pressed.connect(undo_requested.emit)
+	_redo_button.pressed.connect(redo_requested.emit)
+	_save_button.pressed.connect(func() -> void: save_requested.emit(_slot()))
+	_load_button.pressed.connect(func() -> void: load_requested.emit(_slot()))
+	_threads_check.toggled.connect(threads_toggled.emit)
+	_stats_check.toggled.connect(_stats_bar.set_visible)
+	_fullscreen_button.pressed.connect(fullscreen_requested.emit)
+	_help_toggle.pressed.connect(_toggle_help)
+
+
+## Show the given state without emitting signals (used once at startup).
+func sync_state(material_id: int, tool: int, brush: int, speed: float, paused: bool, threads: bool) -> void:
+	_cur_material = material_id
+	_cur_tool = tool
+	_cur_brush = brush
+	var index: int = _material_ids.find(material_id)
+	if index >= 0:
+		_material_buttons[index].set_pressed_no_signal(true)
+	_tool_buttons[tool].set_pressed_no_signal(true)
+	_brush_slider.set_value_no_signal(brush)
+	_brush_label.text = "Brush size   %d" % brush
+	_speed_slider.set_value_no_signal(speed)
+	_speed_label.text = "Speed   %.2fx" % speed
+	_pause_button.set_pressed_no_signal(paused)
+	_pause_button.text = "Play" if paused else "Pause"
+	_paused_chip.visible = paused
+	_step_button.disabled = not paused
+	_threads_check.set_pressed_no_signal(threads)
+	_refresh_current()
+
+
+## Called by the mouse wheel on the map: bigger on scroll up, smaller on scroll down.
+## The slider clamps to its own min/max and emits value_changed, which updates the label and the brush.
+func adjust_brush(direction: int) -> void:
+	_brush_slider.value += float(direction) * maxf(_brush_slider.step, 1.0)
+
+
+func set_stats_text(text: String) -> void:
+	_stats_label.text = text
+
+
+func show_message(text: String) -> void:
+	_toast_label.text = text
+	_toast.modulate.a = 0.0
+	_toast.show()
+	if _toast_tween != null:
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	_toast_tween.tween_property(_toast, "modulate:a", 1.0, 0.12)
+	_toast_tween.tween_interval(1.8)
+	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.5)
+	_toast_tween.tween_callback(_toast.hide)
+
+
+func _slot() -> int:
+	return _slot_option.selected + 1
+
+
+func _category_of(kind: MaterialData.Kind) -> int:
+	match kind:
+		MaterialData.Kind.POWDER:
+			return 0
+		MaterialData.Kind.LIQUID, MaterialData.Kind.LAVA, MaterialData.Kind.ACID:
+			return 1
+		MaterialData.Kind.GAS, MaterialData.Kind.FIRE:
+			return 2
+		_:
+			return 3
+
+
+func _build_material_buttons() -> void:
+	var sections: Array[VBoxContainer] = []
+	var grids: Array[GridContainer] = []
+	for category in CATEGORY_NAMES:
+		var section := VBoxContainer.new()
+		section.add_theme_constant_override("separation", 4)
+		var header := Label.new()
+		header.text = category
+		header.theme_type_variation = &"HeaderLabel"
+		section.add_child(header)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_theme_constant_override("h_separation", 5)
+		grid.add_theme_constant_override("v_separation", 5)
+		section.add_child(grid)
+		_material_sections.add_child(section)
+		sections.append(section)
+		grids.append(grid)
+
+	# Buttons are created in library order so the 1-9 hotkeys keep their meaning,
+	# but each one is placed in the grid of its category.
+	for data: MaterialData in library.materials:
+		if not data.paintable:
+			continue
+		_material_data[data.id] = data
+		var slot: int = _material_buttons.size()
+		var button := Button.new()
+		button.toggle_mode = true
+		button.button_group = _material_group
+		button.focus_mode = Control.FOCUS_NONE
+		button.icon = _swatch(data)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.clip_text = true
+		button.custom_minimum_size = Vector2(120, 34)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 14)
+		if slot < 9:
+			button.text = "%d  %s" % [slot + 1, data.display_name]
+			button.tooltip_text = "%s  (press %d)" % [data.display_name, slot + 1]
+		else:
+			button.text = data.display_name
+			button.tooltip_text = data.display_name
+		button.pressed.connect(_on_material_button_pressed.bind(data.id))
+		grids[_category_of(data.kind)].add_child(button)
+		_material_buttons.append(button)
+		_material_ids.append(data.id)
+
+	for i in sections.size():
+		sections[i].visible = grids[i].get_child_count() > 0
+
+
+func _build_tool_buttons() -> void:
+	for t in TOOL_NAMES.size():
+		var button := Button.new()
+		button.toggle_mode = true
+		button.button_group = _tool_group
+		button.focus_mode = Control.FOCUS_NONE
+		button.text = TOOL_NAMES[t]
+		button.tooltip_text = TOOL_TIPS[t]
+		button.custom_minimum_size = Vector2(0, 34)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 14)
+		button.pressed.connect(_on_tool_button_pressed.bind(t))
+		_tool_row.add_child(button)
+		_tool_buttons.append(button)
+
+
+## A small rounded color chip with a soft light edge, so dark materials stay visible.
+func _swatch(data: MaterialData) -> ImageTexture:
+	var img: Image = Image.create_empty(SWATCH_SIZE, SWATCH_SIZE, false, Image.FORMAT_RGBA8)
+	var half: float = SWATCH_SIZE * 0.5
+	var last: float = float(SWATCH_SIZE - 1)
+	for y in SWATCH_SIZE:
+		for x in SWATCH_SIZE:
+			var px: float = absf(float(x) + 0.5 - half) - (half - SWATCH_RADIUS)
+			var py: float = absf(float(y) + 0.5 - half) - (half - SWATCH_RADIUS)
+			var outside: float = Vector2(maxf(px, 0.0), maxf(py, 0.0)).length() - SWATCH_RADIUS
+			var c: Color = data.color_for_shade(float(x) / last)
+			var edge: float = clampf(1.0 + outside, 0.0, 1.0)
+			c = c.lerp(Color(0.8, 0.85, 1.0, 1.0), edge * 0.35)
+			c.a = clampf(0.5 - outside, 0.0, 1.0)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+func _refresh_current() -> void:
+	var data: MaterialData = _material_data.get(_cur_material)
+	if data == null:
+		return
+	var base: Color = data.color_for_shade(0.5)
+	_swatch_style.bg_color = base
+	_swatch_style.border_color = base.lightened(0.4)
+	_current_name.text = data.display_name
+	var info: String = TOOL_NAMES[_cur_tool]
+	if _cur_tool <= 1:
+		info += "  -  size %d" % _cur_brush
+	_current_info.text = info
+
+
+func _select_material(id: int) -> void:
+	var index: int = _material_ids.find(id)
+	if index >= 0:
+		_material_buttons[index].set_pressed_no_signal(true)
+	_cur_material = id
+	_refresh_current()
+	material_selected.emit(id)
+
+
+func _select_tool(tool: int) -> void:
+	_tool_buttons[tool].set_pressed_no_signal(true)
+	_cur_tool = tool
+	_refresh_current()
+	tool_selected.emit(tool)
+
+
+func _toggle_help() -> void:
+	_help.visible = not _help.visible
+	_help_toggle.text = HELP_HIDE if _help.visible else HELP_SHOW
+
+
+func _on_material_button_pressed(id: int) -> void:
+	_select_material(id)
+
+
+func _on_tool_button_pressed(tool: int) -> void:
+	_select_tool(tool)
+
+
+func _on_brush_slider_value_changed(value: float) -> void:
+	_cur_brush = int(value)
+	_brush_label.text = "Brush size   %d" % _cur_brush
+	_refresh_current()
+	brush_changed.emit(_cur_brush)
+
+
+func _on_speed_slider_value_changed(value: float) -> void:
+	_speed_label.text = "Speed   %.2fx" % value
+	speed_changed.emit(value)
+
+
+func _on_pause_button_toggled(pressed: bool) -> void:
+	_pause_button.text = "Play" if pressed else "Pause"
+	_paused_chip.visible = pressed
+	_step_button.disabled = not pressed
+	pause_toggled.emit(pressed)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var key: int = event.keycode
+	if event.ctrl_pressed:
+		if key == KEY_Z:
+			if event.shift_pressed:
+				redo_requested.emit()
+			else:
+				undo_requested.emit()
+		elif key == KEY_Y:
+			redo_requested.emit()
+		elif key == KEY_S:
+			save_requested.emit(_slot())
+		elif key == KEY_L:
+			load_requested.emit(_slot())
+		return
+
+	var index: int = key - KEY_1
+	if index >= 0 and index < mini(_material_buttons.size(), 9):
+		_select_material(_material_ids[index])
+		return
+	var tool_index: int = TOOL_KEYS.find(key)
+	if tool_index >= 0:
+		_select_tool(tool_index)
+		return
+	match key:
+		KEY_SPACE:
+			_pause_button.button_pressed = not _pause_button.button_pressed
+		KEY_N:
+			step_requested.emit()
+		KEY_C:
+			clear_requested.emit()
+		KEY_F:
+			_stats_check.button_pressed = not _stats_check.button_pressed
+		KEY_T:
+			_threads_check.button_pressed = not _threads_check.button_pressed
+		KEY_H:
+			_toggle_help()
+		KEY_HOME:
+			reset_view_requested.emit()
+		KEY_F11:
+			fullscreen_requested.emit()
+		KEY_BRACKETRIGHT:
+			_brush_slider.value += 1.0
+		KEY_BRACKETLEFT:
+			_brush_slider.value -= 1.0

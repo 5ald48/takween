@@ -1,0 +1,349 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/ui/hud.gd" id="1_hud"]
+[ext_resource type="Resource" path="res://resources/material_library.tres" id="2_lib"]
+
+[node name="Hud" type="CanvasLayer"]
+script = ExtResource("1_hud")
+library = ExtResource("2_lib")
+
+[node name="SidePanel" type="PanelContainer" parent="."]
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -320.0
+grow_horizontal = 0
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="SidePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="Scroll" type="ScrollContainer" parent="SidePanel/Margin"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="VBox" type="VBoxContainer" parent="SidePanel/Margin/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="TitleRow" type="HBoxContainer" parent="SidePanel/Margin/Scroll/VBox"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="SidePanel/Margin/Scroll/VBox/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TitleLabel"
+text = "SANDFALL"
+
+[node name="PausedChip" type="Label" parent="SidePanel/Margin/Scroll/VBox/TitleRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"AmberLabel"
+text = "PAUSED"
+
+[node name="CurrentCard" type="PanelContainer" parent="SidePanel/Margin/Scroll/VBox"]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="CardRow" type="HBoxContainer" parent="SidePanel/Margin/Scroll/VBox/CurrentCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CurrentSwatch" type="Panel" parent="SidePanel/Margin/Scroll/VBox/CurrentCard/CardRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+
+[node name="CardText" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/CurrentCard/CardRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 0
+
+[node name="CurrentName" type="Label" parent="SidePanel/Margin/Scroll/VBox/CurrentCard/CardRow/CardText"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Sand"
+
+[node name="CurrentInfo" type="Label" parent="SidePanel/Margin/Scroll/VBox/CurrentCard/CardRow/CardText"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Brush  -  size 4"
+
+[node name="QuickRow" type="HBoxContainer" parent="SidePanel/Margin/Scroll/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PauseButton" type="Button" parent="SidePanel/Margin/Scroll/VBox/QuickRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Pause / play (Space)"
+theme_type_variation = &"AmberToggle"
+toggle_mode = true
+text = "Pause"
+
+[node name="StepButton" type="Button" parent="SidePanel/Margin/Scroll/VBox/QuickRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Advance one tick while paused (N)"
+text = "Step"
+
+[node name="UndoButton" type="Button" parent="SidePanel/Margin/Scroll/VBox/QuickRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Undo (Ctrl+Z)"
+text = "Undo"
+
+[node name="RedoButton" type="Button" parent="SidePanel/Margin/Scroll/VBox/QuickRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Redo (Ctrl+Y)"
+text = "Redo"
+
+[node name="Tabs" type="TabContainer" parent="SidePanel/Margin/Scroll/VBox"]
+layout_mode = 2
+tab_focus_mode = 0
+current_tab = 0
+
+[node name="Draw" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs"]
+layout_mode = 2
+theme_override_constants/separation = 8
+metadata/_tab_index = 0
+
+[node name="MaterialSections" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="DrawSep" type="HSeparator" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
+layout_mode = 2
+
+[node name="ToolHeader" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+text = "TOOL"
+
+[node name="ToolRow" type="HBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BrushLabel" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Brush size   4"
+
+[node name="BrushSlider" type="HSlider" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+min_value = 1.0
+max_value = 30.0
+value = 4.0
+
+[node name="World" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+metadata/_tab_index = 1
+
+[node name="SimHeader" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+text = "SIMULATION"
+
+[node name="SpeedLabel" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Speed   1.00x"
+
+[node name="SpeedSlider" type="HSlider" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+min_value = 0.25
+max_value = 4.0
+step = 0.25
+value = 1.0
+
+[node name="Row2" type="HBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ClearButton" type="Button" parent="SidePanel/Margin/Scroll/VBox/Tabs/World/Row2"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Clear the whole map (C)"
+theme_type_variation = &"DangerButton"
+text = "Clear map"
+
+[node name="FullscreenButton" type="Button" parent="SidePanel/Margin/Scroll/VBox/Tabs/World/Row2"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Toggle fullscreen (F11)"
+text = "Fullscreen"
+
+[node name="Sep1" type="HSeparator" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+layout_mode = 2
+
+[node name="SaveHeader" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+text = "SAVE / LOAD"
+
+[node name="Row3" type="HBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SlotOption" type="OptionButton" parent="SidePanel/Margin/Scroll/VBox/Tabs/World/Row3"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="SaveButton" type="Button" parent="SidePanel/Margin/Scroll/VBox/Tabs/World/Row3"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Save to the selected slot (Ctrl+S)"
+text = "Save"
+
+[node name="LoadButton" type="Button" parent="SidePanel/Margin/Scroll/VBox/Tabs/World/Row3"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Load the selected slot (Ctrl+L)"
+text = "Load"
+
+[node name="Sep2" type="HSeparator" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+layout_mode = 2
+
+[node name="OptionsHeader" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+text = "OPTIONS"
+
+[node name="Row4" type="HBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+layout_mode = 2
+
+[node name="ThreadsCheck" type="CheckBox" parent="SidePanel/Margin/Scroll/VBox/Tabs/World/Row4"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Run the simulation on worker threads (T)"
+button_pressed = true
+text = "Threads"
+
+[node name="StatsCheck" type="CheckBox" parent="SidePanel/Margin/Scroll/VBox/Tabs/World/Row4"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+tooltip_text = "Show the stats bar (F)"
+button_pressed = true
+text = "Stats bar"
+
+[node name="Sep3" type="HSeparator" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+layout_mode = 2
+
+[node name="HelpToggle" type="Button" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.56, 0.7, 1, 1)
+flat = true
+text = "Show controls  (H)"
+alignment = 0
+
+[node name="Help" type="RichTextLabel" parent="SidePanel/Margin/Scroll/VBox/Tabs/World"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+bbcode_enabled = true
+text = "[color=#8fb4ff]LMB[/color] draw    [color=#8fb4ff]RMB[/color] erase    [color=#8fb4ff]MMB[/color] pan
+[color=#8fb4ff]Wheel[/color] brush size    [color=#8fb4ff]Ctrl+Wheel[/color] zoom
+[color=#8fb4ff]1-9[/color] material    [color=#8fb4ff]B L R G[/color] tools
+[color=#8fb4ff][lb] [rb][/color] brush size
+[color=#8fb4ff]Space[/color] pause    [color=#8fb4ff]N[/color] step    [color=#8fb4ff]C[/color] clear
+[color=#8fb4ff]Ctrl+Z / Ctrl+Y[/color] undo / redo
+[color=#8fb4ff]Ctrl+S / Ctrl+L[/color] save / load slot
+[color=#8fb4ff]F[/color] stats    [color=#8fb4ff]T[/color] threads    [color=#8fb4ff]Home[/color] reset view
+[color=#8fb4ff]Shift[/color] while drawing a box: outline only"
+fit_content = true
+scroll_active = false
+
+[node name="StatsBar" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -34.0
+offset_right = -320.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"StatsPanel"
+
+[node name="StatsLabel" type="Label" parent="StatsBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"StatsLabel"
+text = "..."
+vertical_alignment = 1
+
+[node name="ToastAnchor" type="CenterContainer" parent="."]
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 16.0
+offset_right = -320.0
+offset_bottom = 64.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Toast" type="PanelContainer" parent="ToastAnchor"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"ToastPanel"
+
+[node name="ToastLabel" type="Label" parent="ToastAnchor/Toast"]
+unique_name_in_owner = true
+layout_mode = 2
+text = ""
+horizontal_alignment = 1
