@@ -12,8 +12,11 @@ TNT starts a *blast* instead (`_spawn_blast`): a ring that grows 2 cells per tic
 Blasts are advanced at the end of `step()` by `_advance_blasts()`, on one thread after all chunks
 finished, so their radius is not limited by the 16-cell gap between parallel chunks. Each ring
 destroys cells (more near the core), fills empty cells with fire, throws loose cells outward and
-sets off other explosives, which start their own blasts. Stone and the border survive. At most
-`MAX_BLASTS` (40) blasts run at full size; extra ones shrink to radius 8 to keep chains cheap.
+sets off other explosives. Stone and the border survive.
+TNT that goes off within 6 cells of a young blast does not start a second one: it makes the live
+blast grow (+2 radius, up to 30), so a big pile gives one big boom instead of many overlapping
+blasts. This merge plus integer-only, inlined ring code is what keeps TNT piles cheap. At most
+`MAX_BLASTS` (40) separate blasts run at full size; extra ones shrink to radius 8.
 
 ## Chunks
 16 x 16 cells. A chunk is simulated only if something changed in it or next to it. Fire, gas

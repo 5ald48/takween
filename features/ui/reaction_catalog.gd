@@ -84,7 +84,7 @@ static func build(library: MaterialLibrary) -> Array[Reaction]:
 
 	# --- Explosions
 	if not tnt_ids.is_empty():
-		var tnt_blast: String = "When ignited: a fireball that grows to radius %d over a few ticks. Destroys everything except stone, throws sand and water outward, and sets off other explosives in range." % SandWorld.TNT_BLAST_RADIUS
+		var tnt_blast: String = "When ignited: a fireball that grows to radius %d over a few ticks (more TNT piled together makes it bigger, up to %d). Destroys everything except stone, throws sand and water outward, and sets off other explosives in range." % [SandWorld.TNT_BLAST_RADIUS, SandWorld.TNT_MAX_BLAST_RADIUS]
 		list.append(Reaction.new("EXPLOSIVES", tnt_ids, [], tnt_blast))
 	if not explosive_ids.is_empty():
 		var blast: String = "When ignited: blast of radius %d. Stone survives, everything else in range is destroyed or turns into fire." % SandWorld.BLAST_RADIUS

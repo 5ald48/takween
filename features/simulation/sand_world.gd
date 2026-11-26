@@ -53,6 +53,9 @@ const TNT: int = MaterialData.Id.TNT
 const TNT_BLAST_RADIUS: int = 20     # TNT: final radius of the growing blast (cells)
 const BLAST_GROW: int = 2            # cells the TNT blast front advances per tick
 const MAX_BLASTS: int = 40           # above this many live blasts, new ones stay small (keeps chains cheap)
+const TNT_MAX_BLAST_RADIUS: int = 30 # piled-up TNT merges into one bigger blast, up to this radius
+const MERGE_DIST: int = 6            # a new blast this close to a young one just grows it
+const MERGE_GROWTH: int = 2          # radius added to the live blast per merged TNT
 const MAX_UNDO: int = 24
 const SAVE_MAGIC: int = 0x53414E32   # "SAN2" (5-bit ids; older saves are not compatible)
 
@@ -705,8 +708,21 @@ func _explode(center: int, r: int) -> void:
 ## BLAST_GROW cells per tick, so a fireball visibly expands, digs a crater and throws sand and
 ## water outward. Rings are advanced at the end of step() on one thread (after all chunks
 ## finished), so the radius is not limited by the 16-cell gap between parallel chunks.
+@warning_ignore("integer_division")
 func _spawn_blast(center: int, max_r: int) -> void:
 	_blast_mutex.lock()
+	# Merge with a young blast that is close by: the live blast just grows instead of a second,
+	# overlapping blast redoing the same cells. This keeps big TNT piles cheap (and bigger).
+	var cx: int = center % SW
+	var cy: int = center / SW
+	for k in range(0, _blasts.size(), 3):
+		var c: int = _blasts[k]
+		var ddx: int = c % SW - cx
+		var ddy: int = c / SW - cy
+		if ddx * ddx + ddy * ddy <= MERGE_DIST * MERGE_DIST and _blasts[k + 1] * 2 < _blasts[k + 2]:
+			_blasts[k + 2] = mini(_blasts[k + 2] + MERGE_GROWTH, TNT_MAX_BLAST_RADIUS)
+			_blast_mutex.unlock()
+			return
 	if _blasts.size() >= MAX_BLASTS * 3:
 		max_r = mini(max_r, 8)
 	_blasts.append_array(PackedInt32Array([center, 0, max_r]))
@@ -716,52 +732,91 @@ func _spawn_blast(center: int, max_r: int) -> void:
 func _advance_blasts() -> void:
 	if _blasts.is_empty():
 		return
-	_blast_mutex.lock()
-	var current: PackedInt32Array = _blasts
-	_blasts = PackedInt32Array()
-	_blast_mutex.unlock()
-
-	var keep: PackedInt32Array = PackedInt32Array()
+	# Blasts are updated in place. Chain blasts started while a ring runs are appended after
+	# index n and wait for the next tick; merges may raise a live blast's final radius.
+	var n: int = _blasts.size()
 	var i: int = 0
-	while i < current.size():
-		var center: int = current[i]
-		var r_in: int = current[i + 1]
-		var max_r: int = current[i + 2]
+	while i < n:
+		var center: int = _blasts[i]
+		var r_in: int = _blasts[i + 1]
+		var max_r: int = _blasts[i + 2]
+		if r_in < max_r:
+			var r_out: int = mini(r_in + BLAST_GROW, max_r)
+			_blasts[i + 1] = r_out
+			_blast_ring(center, r_in, r_out, max_r)
 		i += 3
-		var r_out: int = mini(r_in + BLAST_GROW, max_r)
-		_blast_ring(center, r_in, r_out, max_r)     # may start chain blasts (they go to _blasts)
-		if r_out < max_r:
-			keep.append_array(PackedInt32Array([center, r_out, max_r]))
-	if not keep.is_empty():
-		_blast_mutex.lock()
-		_blasts.append_array(keep)
-		_blast_mutex.unlock()
+	# drop the finished blasts
+	var w: int = 0
+	for k in range(0, _blasts.size(), 3):
+		if _blasts[k + 1] < _blasts[k + 2]:
+			if w != k:
+				_blasts[w] = _blasts[k]
+				_blasts[w + 1] = _blasts[k + 1]
+				_blasts[w + 2] = _blasts[k + 2]
+			w += 3
+	_blasts.resize(w)
 	_dirty = true
 
 
-## Applies the blast to the cells with r_in < distance <= r_out.
+## Applies the blast to the cells with r_in < distance <= r_out. The per-cell work is inlined
+## and uses integer math only (no sqrt) because this is the hottest part of a TNT chain.
 @warning_ignore("integer_division")
 func _blast_ring(center: int, r_in: int, r_out: int, max_r: int) -> void:
 	var cx: int = center % SW
 	var cy: int = center / SW
 	var ri2: int = r_in * r_in
 	var ro2: int = r_out * r_out
-	for dy in range(-r_out, r_out + 1):
+	var mr2: int = max_r * max_r
+	for dy in range(maxi(-r_out, 1 - cy), mini(r_out, SH - 2 - cy) + 1):
 		var y: int = cy + dy
-		if y < 1 or y > SH - 2:
-			continue
+		var rowbase: int = y * SW + cx
 		var dy2: int = dy * dy
 		var ho: int = int(sqrt(float(ro2 - dy2)))                       # half width of the outer circle
-		var hi: int = int(sqrt(float(ri2 - dy2))) if dy2 <= ri2 else -1  # half width of the hole (already done)
-		var dx: int = -ho
-		while dx <= ho:
-			if dx >= -hi and dx <= hi:
-				dx = hi + 1
-				continue
-			var x: int = cx + dx
-			if x >= 1 and x <= SW - 2:
-				_blast_cell(x, y, dx, dy, center, max_r)
-			dx += 1
+		var hi: int = int(sqrt(float(ri2 - dy2))) if dy2 <= ri2 else -1  # half width of the hole (done earlier)
+		for seg in 2:
+			var a: int = -ho
+			var b: int = ho
+			if hi >= 0:
+				if seg == 0:
+					b = -hi - 1
+				else:
+					a = hi + 1
+			elif seg == 1:
+				break
+			a = maxi(a, 1 - cx)
+			b = mini(b, SW - 2 - cx)
+			for dx in range(a, b + 1):
+				var j: int = rowbase + dx
+				var v: int = _grid[j]
+				var t: int = v & ID_MASK
+				if t == BORDER or t == STONE:
+					continue                    # stone survives the blast
+				var rr: int = _rnd[(center + j) & 0xFFFF]
+				var d2: int = dx * dx + dy2
+				if t == EMPTY:
+					if (rr >> 8) % 100 < 60 - 40 * d2 / mr2:
+						_put(j, _make(FIRE, rr))    # fireball: dense in the core, thin at the rim
+					continue
+				if _boom[v] == 1:
+					_ignite_cell(j, rr)         # other explosives go off (TNT merges or starts a blast)
+					continue
+				if (rr >> 8) % 100 < 95 - 50 * d2 / mr2:
+					# destroyed: the closer to the core, the more of it is gone
+					if (rr >> 16) % 100 < 45:
+						_put(j, _make(FIRE, rr))
+					else:
+						_put(j, 0)
+					continue
+				# survivors that are loose (sand, water, lava...) are thrown outward
+				var kind: int = _kind_of[v]
+				if kind == KIND_POWDER or kind == KIND_LIQUID or kind == KIND_LAVA:
+					var k: float = float(2 + (rr >> 20) % 7) / maxf(sqrt(float(d2)), 1.0)
+					var tx: int = cx + dx + roundi(float(dx) * k)
+					var ty: int = y + roundi(float(dy) * k)
+					if tx >= 1 and tx <= SW - 2 and ty >= 1 and ty <= SH - 2:
+						var tj: int = ty * SW + tx
+						if _grid[tj] == 0:
+							_swap(j, tj)
 
 	# wake every chunk the blast (and the debris it throws) can have touched
 	var x0: int = maxi(cx - r_out - 8, 1) - 1
@@ -771,41 +826,6 @@ func _blast_ring(center: int, r_in: int, r_out: int, max_r: int) -> void:
 	for chy in range(y0 >> 4, (y1 >> 4) + 1):
 		for chx in range(x0 >> 4, (x1 >> 4) + 1):
 			_changed[chy * CHUNKS_X + chx] = 1
-
-
-func _blast_cell(x: int, y: int, dx: int, dy: int, center: int, max_r: int) -> void:
-	var j: int = y * SW + x
-	var v: int = _grid[j]
-	var t: int = v & ID_MASK
-	if t == BORDER or t == STONE:
-		return                              # stone survives the blast
-	var rr: int = _rnd[(center + j) & 0xFFFF]
-	var dist: float = sqrt(float(dx * dx + dy * dy))
-	var f: float = dist / float(max_r)      # 0 at the core .. 1 at the rim
-	if t == EMPTY:
-		if (rr >> 8) % 100 < int(75.0 - 50.0 * f):
-			_put(j, _make(FIRE, rr))        # fireball: dense in the core, thin at the rim
-		return
-	if _boom[v] == 1:
-		_ignite_cell(j, rr)                 # other explosives go off (TNT starts its own blast)
-		return
-	if (rr >> 8) % 100 < int(95.0 - 50.0 * f):
-		# destroyed: the closer to the core, the more of it is gone
-		if (rr >> 16) % 100 < 55:
-			_put(j, _make(FIRE, rr))
-		else:
-			_put(j, 0)
-		return
-	# survivors that are loose (sand, water, lava...) are thrown outward
-	var kind: int = _kind_of[v]
-	if kind == KIND_POWDER or kind == KIND_LIQUID or kind == KIND_LAVA:
-		var k: float = float(2 + (rr >> 20) % 7) / maxf(dist, 1.0)
-		var tx: int = x + roundi(float(dx) * k)
-		var ty: int = y + roundi(float(dy) * k)
-		if tx >= 1 and tx <= SW - 2 and ty >= 1 and ty <= SH - 2:
-			var tj: int = ty * SW + tx
-			if _grid[tj] == 0:
-				_swap(j, tj)
 
 
 ## Lava reacts with one random neighbour. Returns true if the lava cell turned to stone.

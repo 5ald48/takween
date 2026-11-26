@@ -1,6 +1,10 @@
 # Development log
 
 ## 2026-11-26
+- TNT blast optimized: nearby TNT merges into one growing blast (up to radius 30) instead of
+  many overlapping blasts, ring code inlined with integer math (no sqrt per cell, no per-cell
+  function call), blasts updated in place without mutex/array copies, slightly less fire in
+  the fireball. Not measured yet: compare `sim_ms` before/after with a big TNT block.
 - TNT now makes a real explosion: a fireball that grows to radius 20 over a few ticks (was an
   instant radius-5 circle that mostly just looked like fire). It destroys everything except
   stone, throws sand/water/lava outward and chains with other TNT. New code in `sand_world.gd`

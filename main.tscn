@@ -1,18 +1,18 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://3qnby8jd57xa"]
 
-[ext_resource type="Script" path="res://main.gd" id="1_main"]
-[ext_resource type="Script" path="res://features/simulation/sand_world.gd" id="2_world"]
+[ext_resource type="Script" uid="uid://cbbd371c7naqd" path="res://main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://c7j5l0meup6mm" path="res://features/simulation/sand_world.gd" id="2_world"]
 [ext_resource type="Resource" path="res://resources/material_library.tres" id="3_lib"]
 [ext_resource type="PackedScene" path="res://features/world/world_view.tscn" id="4_view"]
 [ext_resource type="PackedScene" path="res://features/ui/hud.tscn" id="5_hud"]
 
-[node name="Main" type="Node"]
+[node name="Main" type="Node" unique_id=916671951]
 script = ExtResource("1_main")
 
-[node name="SandWorld" type="Node" parent="."]
+[node name="SandWorld" type="Node" parent="." unique_id=1175224032]
 script = ExtResource("2_world")
 library = ExtResource("3_lib")
 
-[node name="WorldView" parent="." instance=ExtResource("4_view")]
+[node name="WorldView" parent="." unique_id=416161848 instance=ExtResource("4_view")]
 
-[node name="Hud" parent="." instance=ExtResource("5_hud")]
+[node name="Hud" parent="." unique_id=1810512586 instance=ExtResource("5_hud")]
