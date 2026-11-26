@@ -39,7 +39,7 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TitleLabel"
-text = "SANDFALL"
+text = "TAKWEEN"
 
 [node name="PausedChip" type="Label" parent="SidePanel/Margin/Scroll/VBox/TitleRow"]
 unique_name_in_owner = true

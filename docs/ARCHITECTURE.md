@@ -33,6 +33,8 @@ resources/
   material_library.gd / .tres  the list of all materials
   materials/*.tres             sand.tres, water.tres, acid.tres, ...
 addons/ziva_agent              third-party editor add-on, not part of the game
+tools/check.gd                 headless checks, run with --script (see CLAUDE.md section 6)
+CLAUDE.md                      working rules for Claude Code in this project
 ```
 
 ## Design rules

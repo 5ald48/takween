@@ -10,7 +10,7 @@ var _stats_timer: float = 0.0
 
 
 func _ready() -> void:
-	get_window().title = "Sandfall"
+	get_window().title = "Takween"
 	_view.bind_world(_world)
 
 	_hud.material_selected.connect(_view.set_tool_material)

@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-11-26 (cleanup after adding the Godot skill)
+- Added `CLAUDE.md` (project facts filled in; the Godot executable path is still a placeholder).
+- Added `tools/check.gd`: headless checks (sand falls, lava + water make stone, save/load round
+  trip using slot 99, TNT keeps the border). **Written but not run yet.**
+- `SandWorld.get_material_at(x, y)`: small read-only accessor used by the checks.
+- Fixed the stale comment on `_grid` (5-bit id, 3-bit shade), the window title and HUD title
+  (now Takween), and removed the finished "comment the forced `_grid` write" TODO (the comment
+  already existed).
+- Not changed on purpose: save folder (see the rename note below: a custom user dir name would
+  point to `%APPDATA%\Sandfall`, not to the old `app_userdata\Sandfall`, so copy the files by hand).
+
 ## 2026-11-26
 - TNT blast optimized: nearby TNT merges into one growing blast (up to radius 30) instead of
   many overlapping blasts, ring code inlined with integer math (no sqrt per cell, no per-cell

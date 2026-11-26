@@ -83,7 +83,7 @@ var _rnd: PackedInt32Array
 var _offs4: PackedInt32Array = PackedInt32Array([-SW, SW, -1, 1])
 var _max_id: int = 0
 
-var _grid: PackedByteArray = PackedByteArray()      # low 4 bits id, high 4 bits shade
+var _grid: PackedByteArray = PackedByteArray()      # low 5 bits id, high 3 bits shade
 var _moved: PackedByteArray = PackedByteArray()     # cell already moved this tick
 var _pix: PackedInt32Array = PackedInt32Array()     # one RGBA int32 per cell
 var _changed: PackedByteArray = PackedByteArray()   # chunk flags: something happened here
@@ -171,6 +171,14 @@ func set_use_threads(value: bool) -> void:
 	use_threads = value and not OS.has_feature("web")
 	if use_threads:
 		_runner.start(_run_ticks)
+
+
+## Material id at interior coordinates (BORDER outside the map). Only call this while the
+## simulation thread is idle (the main thread is, between ticks); used by tools/check.gd.
+func get_material_at(x: int, y: int) -> int:
+	if x < 0 or x >= W or y < 0 or y >= H:
+		return BORDER
+	return _grid[(y + 1) * SW + x + 1] & ID_MASK
 
 
 ## Cell coordinates below are interior coordinates (0..W-1, 0..H-1).
