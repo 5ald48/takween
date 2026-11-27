@@ -4,6 +4,9 @@ Only mark an item done after it is implemented AND verified.
 
 ## Next
 
+- [ ] Verify Source mode (written, not run): `--headless --path . --quit`, then `--script res://tools/check.gd`,
+	  then F5: press `E`, draw a Box of water sources above a pool, erase with RMB, undo, save/load,
+	  put Void and TNT next to a source. Then measure `sim_ms` with a full 4096-cell source box.
 - [ ] Copy `.claude/skills/godot/` (SKILL.md + references/) into the project root
 - [ ] Fill in the Godot executable path in `CLAUDE.md` section 1
 - [ ] Run the checks on Godot 4.7 and record the result in the log:

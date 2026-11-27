@@ -15,6 +15,7 @@ var ignite: PackedByteArray = PackedByteArray()         # cell byte -> % chance 
 var boom: PackedByteArray = PackedByteArray()           # cell byte -> 1 if it explodes when ignited
 var dissolvable: PackedByteArray = PackedByteArray()    # cell byte -> 1 if acid eats it
 var rnd: PackedInt32Array = PackedInt32Array()          # random numbers, replaces randi() in hot loops
+var src_col: PackedInt32Array = PackedInt32Array()      # [(material id << 1) | checker parity] -> RGBA8 of a source marker cell
 
 
 func _init(library: MaterialLibrary) -> void:
@@ -36,11 +37,18 @@ func _init(library: MaterialLibrary) -> void:
 	rnd.resize(RND_SIZE)
 	for i in RND_SIZE:
 		rnd[i] = randi() & 0x3FFFFFFF
+	src_col.resize(512)
+	src_col.fill(_pack(Color.MAGENTA))
 
 	var by_id: Dictionary[int, MaterialData] = {}
 	for data in library.materials:
 		by_id[data.id] = data
 		solid_brush[data.id] = 1 if data.solid_brush else 0
+		# A source is drawn as a checkerboard of a light and a dark tone of its material.
+		var sid: int = data.id
+		var base: Color = data.color_for_shade(0.5)
+		src_col[sid << 1] = _pack(base.lightened(0.45))
+		src_col[(sid << 1) | 1] = _pack(base.darkened(0.3))
 
 	for v in 256:
 		if (v & MaterialData.ID_MASK) == MaterialData.BORDER_ID:

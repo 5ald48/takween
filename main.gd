@@ -15,6 +15,7 @@ func _ready() -> void:
 
 	_hud.material_selected.connect(_view.set_tool_material)
 	_hud.tool_selected.connect(_view.set_tool)
+	_hud.source_mode_toggled.connect(_view.set_source_mode)
 	_hud.brush_changed.connect(_view.set_brush_size)
 	_hud.reset_view_requested.connect(_view.reset_view)
 	_hud.fullscreen_requested.connect(_toggle_fullscreen)

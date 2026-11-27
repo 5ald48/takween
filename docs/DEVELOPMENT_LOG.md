@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-11-27 (sources)
+- New **Source mode** (key `E`, button under the tool row): Brush, Line, Box and Fill then draw
+  endless emitters of the selected material instead of plain material. Design in `SYSTEMS.md`
+  ("Sources"): marker cell (`BORDER` id) + `_src` material table, work list `_source_cells`,
+  `_run_sources()` at the end of `step()`. Does not use a material id.
+- Files: `sand_world.gd` (commands carry `SOURCE_FLAG`, `_place_source`, `_rebuild_sources`,
+  `_run_sources`, `is_source_at`, save format SAN3 with a source list, SAN2 still loads),
+  `sim_tables.gd` (`src_col` marker colors), `world_view.gd` (`source_mode`, `drag_source`),
+  `hud.gd` / `hud.tscn` (Source mode button, `E` key, help text), `main.gd` (signal wiring),
+  `tools/check.gd` (3 new checks), `CONTROLS.md`, `SYSTEMS.md`.
+- Flood fill never starts on a marker (it would leak into the map border).
+- **Written but not run:** no way to run Godot or git in this session. Not measured: the cost of
+  4096 source cells per tick.
+
 ## 2026-11-27
 - Added 9 materials, using the last free ids (22 - 30): Gasoline, Concrete, Seed, Smoke, Natural Gas,
   Void, Spring, C4, Rust. Two new `MaterialData.Kind` values (`VOID`, `SPRING`).

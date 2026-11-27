@@ -26,6 +26,9 @@ func _initialize() -> void:
 	_check_void_erases()
 	_check_spring_flows()
 	_check_rust_eats_metal()
+	_check_source_emits()
+	_check_source_survives_and_erases()
+	_check_source_save_load()
 	if _failures == 0:
 		print("check.gd: all checks passed")
 	else:
@@ -189,6 +192,63 @@ func _check_spring_flows() -> void:
 	_tick(world, 200)
 	var water: int = _count(world, MD.Id.WATER, 41, 281, 79, SandWorld.H - 2)
 	_expect(water > 10, "the spring made water (%d cells)" % water)
+	_free_world(world)
+
+
+func _check_source_emits() -> void:
+	print("a water source pours forever")
+	var world: SandWorld = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(60, 285), Vector2i(60, 285), MD.Id.WATER, true, true)
+	_tick(world, 1)
+	_expect(world.is_source_at(60, 285), "the source marker is placed")
+	_tick(world, 200)
+	var water: int = _count(world, MD.Id.WATER, 41, 281, 79, SandWorld.H - 2)
+	_expect(water > 10, "the source made water (%d cells)" % water)
+	_expect(world.is_source_at(60, 285), "the source is still there")
+	_free_world(world)
+
+
+func _check_source_survives_and_erases() -> void:
+	print("void does not eat a source, erasing does")
+	var world: SandWorld = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(60, 285), Vector2i(60, 285), MD.Id.SAND, true, true)
+	world.queue_rect(Vector2i(61, 285), Vector2i(61, 285), MD.Id.VOID, true)
+	_tick(world, 60)
+	_expect(world.is_source_at(60, 285), "the void next to it did not erase the source")
+	world.queue_rect(Vector2i(60, 285), Vector2i(60, 285), MD.Id.EMPTY, true)
+	_tick(world, 2)
+	_expect(not world.is_source_at(60, 285), "erasing removed the source")
+	var before: int = _count(world, MD.Id.SAND, 41, 281, 79, SandWorld.H - 2)
+	_tick(world, 60)
+	var after: int = _count(world, MD.Id.SAND, 41, 281, 79, SandWorld.H - 2)
+	_expect(after <= before, "no new sand after the source was erased (%d -> %d)" % [before, after])
+	_free_world(world)
+
+
+func _check_source_save_load() -> void:
+	print("sources survive save / load and undo")
+	var world: SandWorld = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(60, 285), Vector2i(60, 285), MD.Id.WATER, true, true)
+	_tick(world, 1)
+	world.queue_save(TEST_SLOT)
+	_tick(world, 1)
+	world.queue_clear()
+	_tick(world, 1)
+	_expect(not world.is_source_at(60, 285), "the source is gone after clear")
+	world.queue_undo()
+	_tick(world, 1)
+	_expect(world.is_source_at(60, 285), "undo of the clear brings the source back")
+	world.queue_clear()
+	_tick(world, 1)
+	world.queue_load(TEST_SLOT)
+	_tick(world, 200)
+	_expect(world.is_source_at(60, 285), "the source is back after load")
+	var water: int = _count(world, MD.Id.WATER, 41, 281, 79, SandWorld.H - 2)
+	_expect(water > 10, "the loaded source pours water (%d cells)" % water)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://sandfall_slot%d.save" % TEST_SLOT))
 	_free_world(world)
 
 

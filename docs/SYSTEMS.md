@@ -29,12 +29,27 @@ Heavier materials sink through lighter ones (sand through water, oil floats on w
 Edits (strokes, rectangles, fill, clear, undo, redo, save, load) are queued and applied between
 ticks. Undo keeps up to 24 grid snapshots.
 
+## Sources
+Source mode draws *sources*: endless emitters of any material. A source is not a material (all
+31 ids are taken and more materials are coming): it is an indestructible marker cell (a `BORDER`
+id cell in `_grid`, so void, acid and blasts skip it) plus `_src[cell]`, the material it emits.
+A source is active exactly while its marker is in the grid, so erase, clear, undo and redo need
+no extra bookkeeping; `_rebuild_sources()` rebuilds the work list `_source_cells` whenever the
+whole grid is replaced (undo, redo, load). Drawing commands carry `SOURCE_FLAG` (0x100) in their
+material parameter. `_run_sources()` runs at the end of `step()` on one thread (like the blasts):
+each source cell, in `SOURCE_RATE` (50) percent of ticks, copies its material into the first
+empty neighbour and wakes that chunk. Cap: `MAX_SOURCE_CELLS` (4096).
+If the cell format is widened later (more than 31 materials), `BORDER`, `ID_MASK` and the
+source marker stay in sync automatically because the code uses those constants.
+
 ## Save / load
 3 slots in Godot's `user://` folder (`sandfall_slot1.save` ... `sandfall_slot3.save`). On
 Windows that is `%APPDATA%\Godot\app_userdata\Takween\` (the folder name follows
 `config/name` in `project.godot`; before the rename it was `Sandfall`). A save is a small header
-plus the zstd-compressed grid. Loading checks the header and size, ignores unknown material ids,
-and shows a message for a bad or foreign file.
+plus the zstd-compressed grid, then the list of sources (cell index + material id; the markers
+themselves are not valid material ids and are wiped on load, then restored from this list).
+Format "SAN3"; the older "SAN2" files (no sources) still load. Loading checks the header and
+size, ignores unknown material ids, and shows a message for a bad or foreign file.
 
 ## View
 Zoom levels 1x, 2x, 3x, 4x, 6x, 8x, 12x centered on the cursor; middle mouse pans; mouse wheel

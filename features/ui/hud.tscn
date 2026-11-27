@@ -296,7 +296,7 @@ layout_mode = 2
 bbcode_enabled = true
 text = "[color=#8fb4ff]LMB[/color] draw    [color=#8fb4ff]RMB[/color] erase    [color=#8fb4ff]MMB[/color] pan
 [color=#8fb4ff]Wheel[/color] brush size    [color=#8fb4ff]Ctrl+Wheel[/color] zoom
-[color=#8fb4ff]1-9[/color] material    [color=#8fb4ff]B L R G[/color] tools
+[color=#8fb4ff]1-9[/color] material    [color=#8fb4ff]B L R G[/color] tools    [color=#8fb4ff]E[/color] source mode
 [color=#8fb4ff][lb] [rb][/color] brush size
 [color=#8fb4ff]Space[/color] pause    [color=#8fb4ff]N[/color] step    [color=#8fb4ff]C[/color] clear
 [color=#8fb4ff]Ctrl+Z / Ctrl+Y[/color] undo / redo

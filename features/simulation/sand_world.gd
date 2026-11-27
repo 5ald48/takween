@@ -72,7 +72,11 @@ const TNT_MAX_BLAST_RADIUS: int = 30 # piled-up TNT merges into one bigger blast
 const MERGE_DIST: int = 6            # a new blast this close to a young one just grows it
 const MERGE_GROWTH: int = 2          # radius added to the live blast per merged TNT
 const MAX_UNDO: int = 24
-const SAVE_MAGIC: int = 0x53414E32   # "SAN2" (5-bit ids; older saves are not compatible)
+const SAVE_MAGIC: int = 0x53414E33   # "SAN3": grid + sources (5-bit ids)
+const SAVE_MAGIC_V2: int = 0x53414E32   # "SAN2": grid only, still loadable
+const SOURCE_FLAG: int = 0x100       # or-ed into the material of a drawing command: "draw sources"
+const MAX_SOURCE_CELLS: int = 4096   # every source cell costs a little each tick, so the total is capped
+const SOURCE_RATE: int = 50          # percent of ticks in which a source cell emits one new cell
 
 enum Cmd { STROKE, RECT, FILL, CLEAR, SNAPSHOT, UNDO, REDO, SAVE, LOAD }
 const CMD_SIZE: int = 7              # cmd + 6 parameters
@@ -103,6 +107,16 @@ var _moved: PackedByteArray = PackedByteArray()     # cell already moved this ti
 var _pix: PackedInt32Array = PackedInt32Array()     # one RGBA int32 per cell
 var _changed: PackedByteArray = PackedByteArray()   # chunk flags: something happened here
 var _active: PackedByteArray = PackedByteArray()    # chunk flags: simulate this tick
+
+# Sources: a source cell is an indestructible marker (a BORDER cell) in _grid. _src remembers
+# which material it emits. A source is active while the marker is there, so erasing the cell,
+# undo, clear and load all work without extra bookkeeping. _source_cells is the work list
+# (rebuilt from _src by _rebuild_sources whenever the grid is replaced).
+var _src_col: PackedInt32Array
+var _src: PackedByteArray = PackedByteArray()          # per cell: material a source there emits (0 = none)
+var _listed: PackedByteArray = PackedByteArray()       # per cell: 1 if it is in _source_cells
+var _source_cells: PackedInt32Array = PackedInt32Array()
+var _source_limit_hit: bool = false
 
 var _order: PackedInt32Array = PackedInt32Array()   # work list, grouped by phase
 var _offs: PackedInt32Array = PackedInt32Array()
@@ -138,12 +152,17 @@ func _ready() -> void:
 	_boom = _tables.boom
 	_dissolvable = _tables.dissolvable
 	_rnd = _tables.rnd
+	_src_col = _tables.src_col
 	for data in library.materials:
 		_max_id = maxi(_max_id, data.id)
 
 	_grid.resize(SW * SH)
 	_grid.fill(0)
 	_moved.resize(SW * SH)
+	_src.resize(SW * SH)
+	_src.fill(0)
+	_listed.resize(SW * SH)
+	_listed.fill(0)
 	_pix.resize(SW * SH)
 	_pix.fill(_col[0])
 
@@ -196,18 +215,27 @@ func get_material_at(x: int, y: int) -> int:
 	return _grid[(y + 1) * SW + x + 1] & ID_MASK
 
 
+## True if the interior cell is an active source. Same threading rule as get_material_at().
+func is_source_at(x: int, y: int) -> bool:
+	if x < 0 or x >= W or y < 0 or y >= H:
+		return false
+	var i: int = (y + 1) * SW + x + 1
+	return (_grid[i] & ID_MASK) == BORDER and _src[i] != 0
+
+
 ## Cell coordinates below are interior coordinates (0..W-1, 0..H-1).
 ## All of these are applied at the next tick boundary, in order. material_id 0 erases.
-func queue_stroke(from: Vector2i, to: Vector2i, material_id: int, brush: int) -> void:
-	_queue(Cmd.STROKE, from.x, from.y, to.x, to.y, material_id, brush)
+## With as_source the shape is made of sources: cells that endlessly emit material_id.
+func queue_stroke(from: Vector2i, to: Vector2i, material_id: int, brush: int, as_source: bool = false) -> void:
+	_queue(Cmd.STROKE, from.x, from.y, to.x, to.y, _with_source(material_id, as_source), brush)
 
 
-func queue_rect(from: Vector2i, to: Vector2i, material_id: int, filled: bool) -> void:
-	_queue(Cmd.RECT, from.x, from.y, to.x, to.y, material_id, 1 if filled else 0)
+func queue_rect(from: Vector2i, to: Vector2i, material_id: int, filled: bool, as_source: bool = false) -> void:
+	_queue(Cmd.RECT, from.x, from.y, to.x, to.y, _with_source(material_id, as_source), 1 if filled else 0)
 
 
-func queue_fill(cell: Vector2i, material_id: int) -> void:
-	_queue(Cmd.FILL, cell.x, cell.y, 0, 0, material_id)
+func queue_fill(cell: Vector2i, material_id: int, as_source: bool = false) -> void:
+	_queue(Cmd.FILL, cell.x, cell.y, 0, 0, _with_source(material_id, as_source))
 
 
 func queue_clear() -> void:
@@ -237,6 +265,10 @@ func queue_load(slot: int) -> void:
 
 func _queue(cmd: int, p0: int = 0, p1: int = 0, p2: int = 0, p3: int = 0, p4: int = 0, p5: int = 0) -> void:
 	_cmds.append_array(PackedInt32Array([cmd, p0, p1, p2, p3, p4, p5]))
+
+
+static func _with_source(material_id: int, as_source: bool) -> int:
+	return (material_id | SOURCE_FLAG) if as_source else material_id
 
 
 # ---------------------------------------------------------------- tick scheduling
@@ -289,13 +321,19 @@ func _apply_commands() -> void:
 		var b: Vector2i = Vector2i(_cmds[i + 3], _cmds[i + 4])
 		var mat: int = _cmds[i + 5]
 		var extra: int = _cmds[i + 6]
+		var as_source: bool = false
+		if cmd <= Cmd.FILL:      # drawing commands may carry SOURCE_FLAG in the material
+			as_source = (mat & SOURCE_FLAG) != 0
+			mat &= SOURCE_FLAG - 1
+			if mat == EMPTY or mat > _max_id:
+				as_source = false   # erasing is never a source
 		match cmd:
 			Cmd.STROKE:
-				_paint_line(a, b, mat, extra)
+				_paint_line(a, b, mat, extra, as_source)
 			Cmd.RECT:
-				_paint_rect(a, b, mat, extra == 1)
+				_paint_rect(a, b, mat, extra == 1, as_source)
 			Cmd.FILL:
-				_flood_fill(a.x, a.y, mat)
+				_flood_fill(a.x, a.y, mat, as_source)
 			Cmd.CLEAR:
 				_push_undo()
 				_clear_all()
@@ -311,18 +349,21 @@ func _apply_commands() -> void:
 				_load_slot(mat)
 		i += CMD_SIZE
 	_cmds.clear()
+	if _source_limit_hit:
+		_source_limit_hit = false
+		message.emit("Source limit reached (%d cells)" % MAX_SOURCE_CELLS)
 
 
 # ---------------------------------------------------------------- editing (main thread, sim idle)
 
-func _paint_line(a: Vector2i, b: Vector2i, id: int, brush: int) -> void:
+func _paint_line(a: Vector2i, b: Vector2i, id: int, brush: int, as_source: bool = false) -> void:
 	var steps: int = maxi(maxi(absi(b.x - a.x), absi(b.y - a.y)), 1)
 	for s in steps + 1:
 		var p: Vector2 = Vector2(a).lerp(Vector2(b), float(s) / float(steps))
-		_paint_at(roundi(p.x), roundi(p.y), id, brush)
+		_paint_at(roundi(p.x), roundi(p.y), id, brush, as_source)
 
 
-func _paint_at(cx: int, cy: int, id: int, brush: int) -> void:
+func _paint_at(cx: int, cy: int, id: int, brush: int, as_source: bool = false) -> void:
 	var solid: bool = _tables.solid_brush[id] == 1
 	var rr: int = brush * brush
 	for dy in range(-brush, brush + 1):
@@ -336,14 +377,16 @@ func _paint_at(cx: int, cy: int, id: int, brush: int) -> void:
 			if x < 0 or x >= W:
 				continue
 			var i: int = (y + 1) * SW + x + 1
-			if id == EMPTY:
+			if as_source:
+				_place_source(i, id)      # sources replace whatever is there and are always solid
+			elif id == EMPTY:
 				if _grid[i] != 0:
 					_set_cell(x, y, 0)
 			elif _grid[i] == 0 and (solid or randi() % 3 == 0):
 				_set_cell(x, y, _make(id, randi()))
 
 
-func _paint_rect(a: Vector2i, b: Vector2i, id: int, filled: bool) -> void:
+func _paint_rect(a: Vector2i, b: Vector2i, id: int, filled: bool, as_source: bool = false) -> void:
 	var ox0: int = mini(a.x, b.x)
 	var ox1: int = maxi(a.x, b.x)
 	var oy0: int = mini(a.y, b.y)
@@ -353,7 +396,9 @@ func _paint_rect(a: Vector2i, b: Vector2i, id: int, filled: bool) -> void:
 			if not filled and x != ox0 and x != ox1 and y != oy0 and y != oy1:
 				continue
 			var i: int = (y + 1) * SW + x + 1
-			if id == EMPTY:
+			if as_source:
+				_place_source(i, id)
+			elif id == EMPTY:
 				if _grid[i] != 0:
 					_set_cell(x, y, 0)
 			elif _grid[i] == 0:
@@ -361,28 +406,69 @@ func _paint_rect(a: Vector2i, b: Vector2i, id: int, filled: bool) -> void:
 
 
 ## Flood fill: replaces the connected region of the clicked material with id.
-func _flood_fill(x: int, y: int, id: int) -> void:
+func _flood_fill(x: int, y: int, id: int, as_source: bool = false) -> void:
 	if x < 0 or x >= W or y < 0 or y >= H:
 		return
 	var start: int = (y + 1) * SW + x + 1
 	var target: int = _grid[start] & ID_MASK
-	if target == id:
-		return
+	if target == BORDER or (target == id and not as_source):
+		return      # never flood a source marker: it touches the map border cells
 	var stack: PackedInt32Array = PackedInt32Array([start])
 	while not stack.is_empty():
 		var i: int = stack[stack.size() - 1]
 		stack.resize(stack.size() - 1)
 		if (_grid[i] & ID_MASK) != target:
 			continue
-		var v: int = 0 if id == EMPTY else _make(id, _rnd[i & 0xFFFF])
-		_grid[i] = v
-		_pix[i] = _col[v]
+		if as_source:
+			if not _place_source(i, id):
+				break       # source limit reached
+		else:
+			var v: int = 0 if id == EMPTY else _make(id, _rnd[i & 0xFFFF])
+			_grid[i] = v
+			_pix[i] = _col[v]
 		stack.append(i - 1)
 		stack.append(i + 1)
 		stack.append(i - SW)
 		stack.append(i + SW)
 	_changed.fill(1)
 	_dirty = true
+
+
+## Turns grid cell i into a source of material id: the cell becomes an indestructible marker
+## (a BORDER cell, so void, acid and blasts leave it alone) and _src remembers what it emits.
+## Returns false when MAX_SOURCE_CELLS is reached.
+@warning_ignore("integer_division")
+func _place_source(i: int, id: int) -> bool:
+	if _listed[i] == 0:
+		if _source_cells.size() >= MAX_SOURCE_CELLS:
+			_source_limit_hit = true
+			return false
+		_source_cells.append(i)
+		_listed[i] = 1
+	var x: int = i % SW - 1
+	var y: int = i / SW - 1
+	_grid[i] = BORDER
+	_src[i] = id
+	_pix[i] = _src_col[(id << 1) | ((x + y) & 1)]
+	_changed[(y >> 4) * CHUNKS_X + (x >> 4)] = 1
+	_dirty = true
+	return true
+
+
+## Rebuilds the source work list from _src and the markers in _grid, and redraws the markers.
+## Called after the whole grid was replaced (undo, redo, load).
+func _rebuild_sources() -> void:
+	_source_cells.clear()
+	_listed.fill(0)
+	for y in H:
+		var row: int = (y + 1) * SW + 1
+		for x in W:
+			var i: int = row + x
+			var id: int = _src[i]
+			if id != 0 and (_grid[i] & ID_MASK) == BORDER and _source_cells.size() < MAX_SOURCE_CELLS:
+				_source_cells.append(i)
+				_listed[i] = 1
+				_pix[i] = _src_col[(id << 1) | ((x + y) & 1)]
 
 
 ## Write a cell by interior coordinates and wake its chunk.
@@ -396,6 +482,8 @@ func _set_cell(x: int, y: int, v: int) -> void:
 
 func _clear_all() -> void:
 	_blasts.clear()
+	_source_cells.clear()     # _src is kept on purpose: undoing the clear brings the markers back
+	_listed.fill(0)
 	for y in H:
 		var row: int = (y + 1) * SW + 1
 		for x in W:
@@ -409,6 +497,7 @@ func _rebuild_pix() -> void:
 	_blasts.clear()
 	for i in _grid.size():
 		_pix[i] = _col[_grid[i]]
+	_rebuild_sources()
 	_changed.fill(1)
 	_dirty = true
 
@@ -460,11 +549,23 @@ func _save_slot(slot: int) -> void:
 	file.store_32(W)
 	file.store_32(H)
 	file.store_32(raw.size())
+	file.store_32(packed.size())
 	file.store_buffer(packed)
+	# Sources: the grid only holds markers, so the material of each one is stored here.
+	var active: PackedInt32Array = PackedInt32Array()
+	for k in _source_cells.size():
+		var cell: int = _source_cells[k]
+		if (_grid[cell] & ID_MASK) == BORDER and _src[cell] != 0:
+			active.append(cell)
+	file.store_32(active.size())
+	for cell in active:
+		file.store_32(cell)
+		file.store_8(_src[cell])
 	file.close()
 	message.emit("Saved slot %d  (%d KB)" % [slot, int(packed.size() / 1024.0)])
 
 
+@warning_ignore("integer_division")
 func _load_slot(slot: int) -> void:
 	var path: String = _slot_path(slot)
 	if not FileAccess.file_exists(path):
@@ -478,11 +579,21 @@ func _load_slot(slot: int) -> void:
 	var w: int = file.get_32()
 	var h: int = file.get_32()
 	var raw_size: int = file.get_32()
-	if magic != SAVE_MAGIC or w != W or h != H or raw_size != W * H:
+	var has_sources: bool = magic == SAVE_MAGIC
+	if (not has_sources and magic != SAVE_MAGIC_V2) or w != W or h != H or raw_size != W * H:
 		file.close()
 		message.emit("Slot %d is not compatible with this map" % slot)
 		return
-	var packed: PackedByteArray = file.get_buffer(file.get_length() - file.get_position())
+	var packed_size: int = file.get_32() if has_sources else file.get_length() - file.get_position()
+	packed_size = clampi(packed_size, 0, file.get_length() - file.get_position())
+	var packed: PackedByteArray = file.get_buffer(packed_size)
+	var saved_sources: PackedInt32Array = PackedInt32Array()   # pairs: grid index, material id
+	if has_sources:
+		var count: int = mini(file.get_32(), MAX_SOURCE_CELLS)
+		for k in count:
+			var cell: int = file.get_32()
+			saved_sources.append(cell)
+			saved_sources.append(file.get_8())
 	file.close()
 	var raw: PackedByteArray = packed.decompress(raw_size, FileAccess.COMPRESSION_ZSTD)
 	if raw.size() != raw_size:
@@ -496,6 +607,16 @@ func _load_slot(slot: int) -> void:
 			if (v & ID_MASK) > _max_id:
 				v = 0              # never trust unknown ids from a file
 			_grid[row + x] = v
+	# Markers in the file were wiped above (the id is not a material); put the sources back.
+	_src.fill(0)
+	for k in range(0, saved_sources.size(), 2):
+		var cell: int = saved_sources[k]
+		var sid: int = saved_sources[k + 1]
+		var sx: int = cell % SW
+		var sy: int = cell / SW
+		if sx >= 1 and sx <= W and sy >= 1 and sy <= H and sid >= 1 and sid <= _max_id:
+			_grid[cell] = BORDER
+			_src[cell] = sid
 	_rebuild_pix()
 	message.emit("Loaded slot %d" % slot)
 
@@ -571,6 +692,7 @@ func step() -> void:
 			for k in count:
 				_job(k)
 
+	_run_sources()
 	_advance_blasts()
 
 	_frame += 1
@@ -996,6 +1118,39 @@ func _spring(i: int, r: int) -> void:
 	if _grid[side] == 0:
 		_put(side, _make(WATER, r))
 		_moved[side] = 1
+
+
+## Every source cell pushes one new cell of its material into an empty neighbour in
+## SOURCE_RATE percent of the ticks. Runs on one thread after all chunks finished (like the
+## blasts), so it may touch any cell. Markers that are gone are dropped from the work list.
+@warning_ignore("integer_division")
+func _run_sources() -> void:
+	var count: int = _source_cells.size()
+	if count == 0:
+		return
+	var off: int = randi() & 0xFFFF
+	var keep: int = 0
+	for k in count:
+		var i: int = _source_cells[k]
+		if (_grid[i] & ID_MASK) != BORDER or _src[i] == 0:
+			_listed[i] = 0       # erased; undo brings it back through _rebuild_sources
+			continue
+		_source_cells[keep] = i
+		keep += 1
+		var r: int = _rnd[(off + i) & 0xFFFF]
+		if (r >> 8) % 100 >= SOURCE_RATE:
+			continue
+		var first: int = (r >> 4) & 3
+		for d in 4:
+			var n: int = i + _offs4[(first + d) & 3]
+			if _grid[n] == 0:
+				_put(n, _make(_src[i], r))
+				var nx: int = n % SW - 1
+				var ny: int = n / SW - 1
+				_changed[(ny >> 4) * CHUNKS_X + (nx >> 4)] = 1
+				_dirty = true
+				break
+	_source_cells.resize(keep)
 
 
 func _fire(i: int, r: int) -> void:

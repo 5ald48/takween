@@ -23,6 +23,8 @@ var mouse_inside: bool = false
 var mouse_cell: Vector2i = Vector2i.ZERO
 var drag_start: Vector2i = Vector2i.ZERO
 var drag_material: int = -1          # -1 = not drawing
+var source_mode: bool = false        # draw sources (endless emitters) instead of plain material
+var drag_source: bool = false        # source mode as it was when the current stroke began
 
 @onready var _canvas: Sprite2D = %Canvas
 @onready var _overlay: CursorOverlay = %Overlay
@@ -62,6 +64,10 @@ func set_brush_size(size: int) -> void:
 
 func set_tool(value: int) -> void:
 	tool = value as Tool
+
+
+func set_source_mode(enabled: bool) -> void:
+	source_mode = enabled
 
 
 func reset_view() -> void:
@@ -166,30 +172,31 @@ func _wheel(direction: int, ctrl: bool) -> void:
 func _physics_process(_delta: float) -> void:
 	if drag_material >= 0 and tool == Tool.BRUSH:
 		var cell: Vector2i = _mouse_cell()
-		_world.queue_stroke(_last_cell, cell, drag_material, brush_size)
+		_world.queue_stroke(_last_cell, cell, drag_material, brush_size, drag_source)
 		_last_cell = cell
 
 
 func _begin_draw(material_id: int) -> void:
 	_world.queue_snapshot()          # one undo step per gesture
 	var cell: Vector2i = _mouse_cell()
+	drag_source = source_mode and material_id != MaterialData.Id.EMPTY   # RMB always erases
 	match tool:
 		Tool.BRUSH:
 			drag_material = material_id
 			_last_cell = cell
-			_world.queue_stroke(cell, cell, material_id, brush_size)
+			_world.queue_stroke(cell, cell, material_id, brush_size, drag_source)
 		Tool.LINE, Tool.BOX:
 			drag_material = material_id
 			drag_start = cell
 		Tool.FILL:
-			_world.queue_fill(cell, material_id)
+			_world.queue_fill(cell, material_id, drag_source)
 
 
 func _finish_draw() -> void:
 	var cell: Vector2i = _mouse_cell()
 	match tool:
 		Tool.LINE:
-			_world.queue_stroke(drag_start, cell, drag_material, brush_size)
+			_world.queue_stroke(drag_start, cell, drag_material, brush_size, drag_source)
 		Tool.BOX:
-			_world.queue_rect(drag_start, cell, drag_material, not Input.is_key_pressed(KEY_SHIFT))
+			_world.queue_rect(drag_start, cell, drag_material, not Input.is_key_pressed(KEY_SHIFT), drag_source)
 	drag_material = -1

@@ -5,6 +5,7 @@ extends CanvasLayer
 
 signal material_selected(id: int)
 signal tool_selected(tool: int)
+signal source_mode_toggled(enabled: bool)
 signal brush_changed(size: int)
 signal speed_changed(speed: float)
 signal pause_toggled(paused: bool)
@@ -77,6 +78,8 @@ var _chip_textures: Dictionary[int, ImageTexture] = {}
 var _cur_material: int = 0
 var _cur_tool: int = 0
 var _cur_brush: int = 4
+var _source_mode: bool = false
+var _source_button: Button
 
 
 func _ready() -> void:
@@ -232,6 +235,21 @@ func _build_tool_buttons() -> void:
 		_tool_row.add_child(button)
 		_tool_buttons.append(button)
 
+	# Source mode is not a tool of its own: it changes what every tool creates. Instead of
+	# plain material, Brush, Line, Box and Fill then draw sources that emit it forever.
+	_source_button = Button.new()
+	_source_button.toggle_mode = true
+	_source_button.focus_mode = Control.FOCUS_NONE
+	_source_button.text = "Source mode"
+	_source_button.tooltip_text = "Source mode (E): what you draw becomes an endless source of the selected material. Erase with the right mouse button."
+	_source_button.custom_minimum_size = Vector2(0, 34)
+	_source_button.theme_type_variation = &"AmberToggle"
+	_source_button.add_theme_font_size_override("font_size", 14)
+	_source_button.toggled.connect(_on_source_button_toggled)
+	var tool_parent: Node = _tool_row.get_parent()
+	tool_parent.add_child(_source_button)
+	tool_parent.move_child(_source_button, _tool_row.get_index() + 1)
+
 
 ## A small rounded color chip with a soft light edge, so dark materials stay visible.
 func _swatch(data: MaterialData) -> ImageTexture:
@@ -334,6 +352,8 @@ func _refresh_current() -> void:
 	var info: String = TOOL_NAMES[_cur_tool]
 	if _cur_tool <= 1:
 		info += "  -  size %d" % _cur_brush
+	if _source_mode:
+		info += "  -  SOURCE"
 	_current_info.text = info
 
 
@@ -364,6 +384,13 @@ func _on_material_button_pressed(id: int) -> void:
 
 func _on_tool_button_pressed(tool: int) -> void:
 	_select_tool(tool)
+
+
+func _on_source_button_toggled(pressed: bool) -> void:
+	_source_mode = pressed
+	_refresh_current()
+	source_mode_toggled.emit(pressed)
+	show_message("Source mode ON: what you draw flows forever" if pressed else "Source mode OFF")
 
 
 func _on_brush_slider_value_changed(value: float) -> void:
@@ -416,6 +443,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_pause_button.button_pressed = not _pause_button.button_pressed
 		KEY_N:
 			step_requested.emit()
+		KEY_E:
+			_source_button.button_pressed = not _source_button.button_pressed
 		KEY_C:
 			clear_requested.emit()
 		KEY_F:
