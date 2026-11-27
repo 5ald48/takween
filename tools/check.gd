@@ -21,6 +21,11 @@ func _initialize() -> void:
 	_check_lava_and_water()
 	_check_save_load_roundtrip()
 	_check_tnt_keeps_border()
+	_check_concrete_sets()
+	_check_seed_sprouts()
+	_check_void_erases()
+	_check_spring_flows()
+	_check_rust_eats_metal()
 	if _failures == 0:
 		print("check.gd: all checks passed")
 	else:
@@ -116,4 +121,85 @@ func _check_tnt_keeps_border() -> void:
 			border_ok = false
 	_expect(border_ok, "all border cells are intact")
 	print("  info  smoothed tick time: %.2f ms (headless, single thread)" % world.sim_ms)
+	_free_world(world)
+
+
+## Counts the cells of one material inside an interior rectangle (inclusive).
+func _count(world: SandWorld, id: int, x0: int, y0: int, x1: int, y1: int) -> int:
+	var total: int = 0
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			if world.get_material_at(x, y) == id:
+				total += 1
+	return total
+
+
+## A closed glass box (glass is static and survives everything these checks do).
+func _glass_box(world: SandWorld, x0: int, y0: int, x1: int, y1: int) -> void:
+	world.queue_rect(Vector2i(x0, y0), Vector2i(x1, y1), MD.Id.GLASS, false)
+
+
+func _check_concrete_sets() -> void:
+	print("concrete sets into stone next to water")
+	var world: SandWorld = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(41, 310), Vector2i(60, 318), MD.Id.CONCRETE, true)
+	world.queue_rect(Vector2i(61, 310), Vector2i(79, 318), MD.Id.WATER, true)
+	_tick(world, 300)
+	var stone: int = _count(world, MD.Id.STONE, 41, 281, 79, SandWorld.H - 2)
+	_expect(stone > 0, "concrete turned into stone (%d cells)" % stone)
+	_free_world(world)
+
+
+func _check_seed_sprouts() -> void:
+	print("a seed on dirt next to water sprouts")
+	var world: SandWorld = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(41, 316), Vector2i(79, 318), MD.Id.DIRT, true)
+	world.queue_rect(Vector2i(50, 315), Vector2i(50, 315), MD.Id.SEED, true)
+	world.queue_rect(Vector2i(51, 310), Vector2i(60, 315), MD.Id.WATER, true)
+	_tick(world, 300)
+	var plants: int = _count(world, MD.Id.PLANT, 41, 281, 79, SandWorld.H - 2)
+	_expect(plants > 0, "the seed became a plant (%d plant cells)" % plants)
+	_free_world(world)
+
+
+func _check_void_erases() -> void:
+	print("void erases its neighbours but not the border")
+	var world: SandWorld = _new_world()
+	world.queue_rect(Vector2i(100, 100), Vector2i(100, 100), MD.Id.STONE, true)
+	world.queue_rect(Vector2i(101, 100), Vector2i(101, 100), MD.Id.VOID, true)
+	world.queue_rect(Vector2i(0, 0), Vector2i(0, 0), MD.Id.VOID, true)   # touches the border
+	_tick(world, 40)
+	_expect(world.get_material_at(100, 100) == MD.Id.EMPTY, "the stone next to the void is gone")
+	_expect(world.get_material_at(101, 100) == MD.Id.VOID, "the void itself stays")
+	var border_ok: bool = true
+	for x in SandWorld.SW:
+		if (world._grid[x] & SandWorld.ID_MASK) != SandWorld.BORDER:
+			border_ok = false
+	_expect(border_ok, "the top border row is intact")
+	_free_world(world)
+
+
+func _check_spring_flows() -> void:
+	print("a spring pours water")
+	var world: SandWorld = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(60, 285), Vector2i(60, 285), MD.Id.SPRING, true)
+	_tick(world, 200)
+	var water: int = _count(world, MD.Id.WATER, 41, 281, 79, SandWorld.H - 2)
+	_expect(water > 10, "the spring made water (%d cells)" % water)
+	_free_world(world)
+
+
+func _check_rust_eats_metal() -> void:
+	print("rust spreads into metal when wet")
+	var world: SandWorld = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(41, 316), Vector2i(79, 318), MD.Id.METAL, true)
+	world.queue_rect(Vector2i(50, 315), Vector2i(50, 315), MD.Id.RUST, true)
+	world.queue_rect(Vector2i(51, 310), Vector2i(60, 315), MD.Id.WATER, true)
+	_tick(world, 400)
+	var metal: int = _count(world, MD.Id.METAL, 41, 316, 79, SandWorld.H - 2)
+	_expect(metal < 39 * 3, "some metal turned into rust (%d of %d metal cells left)" % [metal, 39 * 3])
 	_free_world(world)

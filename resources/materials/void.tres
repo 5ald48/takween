@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MaterialData" format=3]
+
+[ext_resource type="Script" path="res://resources/material_data.gd" id="1_md"]
+
+[resource]
+script = ExtResource("1_md")
+id = 27
+display_name = "Void"
+kind = 9
+density = 9
+movable = false
+paintable = true
+solid_brush = true
+ignite_chance = 0
+explosive = false
+dissolvable = false
+color = Color(0.4, 0.12, 0.6, 1)
+use_gradient = false
+color_alt = Color(1, 1, 1, 1)
+shade_strength = 0.3

@@ -3,7 +3,7 @@ extends Resource
 ## One material of the sand simulation. Instances live in resources/materials/*.tres.
 ## The simulation reads everything about a material from here (behaviour, density, colors).
 
-enum Id { EMPTY, SAND, WATER, STONE, WOOD, FIRE, OIL, STEAM, LAVA, ACID, PLANT, GUNPOWDER, ICE, SNOW, DIRT, SALT, COAL, ASH, MUD, METAL, GLASS, TNT }
+enum Id { EMPTY, SAND, WATER, STONE, WOOD, FIRE, OIL, STEAM, LAVA, ACID, PLANT, GUNPOWDER, ICE, SNOW, DIRT, SALT, COAL, ASH, MUD, METAL, GLASS, TNT, GASOLINE, CONCRETE, SEED, SMOKE, NATGAS, VOID, SPRING, C4, RUST }
 
 ## A cell is one byte: the low ID_BITS bits are the material id, the rest is a random shade.
 const ID_BITS: int = 5
@@ -15,7 +15,7 @@ const SHADE_MAX: int = 7
 const BORDER_ID: int = 31
 
 ## Which behaviour the simulation runs for this material.
-enum Kind { INERT, POWDER, LIQUID, LAVA, FIRE, GAS, ACID, PLANT, ICE }
+enum Kind { INERT, POWDER, LIQUID, LAVA, FIRE, GAS, ACID, PLANT, ICE, VOID, SPRING }
 
 @export var id: Id = Id.EMPTY
 @export var display_name: String = ""

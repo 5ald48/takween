@@ -24,7 +24,16 @@
 [ext_resource type="Resource" path="res://resources/materials/metal.tres" id="22_metal"]
 [ext_resource type="Resource" path="res://resources/materials/glass.tres" id="23_glass"]
 [ext_resource type="Resource" path="res://resources/materials/tnt.tres" id="24_tnt"]
+[ext_resource type="Resource" path="res://resources/materials/gasoline.tres" id="25_gasoline"]
+[ext_resource type="Resource" path="res://resources/materials/concrete.tres" id="26_concrete"]
+[ext_resource type="Resource" path="res://resources/materials/seed.tres" id="27_seed"]
+[ext_resource type="Resource" path="res://resources/materials/smoke.tres" id="28_smoke"]
+[ext_resource type="Resource" path="res://resources/materials/natural_gas.tres" id="29_natgas"]
+[ext_resource type="Resource" path="res://resources/materials/void.tres" id="30_void"]
+[ext_resource type="Resource" path="res://resources/materials/spring.tres" id="31_spring"]
+[ext_resource type="Resource" path="res://resources/materials/c4.tres" id="32_c4"]
+[ext_resource type="Resource" path="res://resources/materials/rust.tres" id="33_rust"]
 
 [resource]
 script = ExtResource("1_lib")
-materials = Array[ExtResource("2_md")]([ExtResource("3_empty"), ExtResource("4_sand"), ExtResource("5_water"), ExtResource("6_stone"), ExtResource("7_wood"), ExtResource("8_fire"), ExtResource("9_oil"), ExtResource("10_steam"), ExtResource("11_lava"), ExtResource("12_acid"), ExtResource("13_plant"), ExtResource("14_gunpowder"), ExtResource("15_ice"), ExtResource("16_snow"), ExtResource("17_dirt"), ExtResource("18_salt"), ExtResource("19_coal"), ExtResource("20_ash"), ExtResource("21_mud"), ExtResource("22_metal"), ExtResource("23_glass"), ExtResource("24_tnt")])
+materials = Array[ExtResource("2_md")]([ExtResource("3_empty"), ExtResource("4_sand"), ExtResource("5_water"), ExtResource("6_stone"), ExtResource("7_wood"), ExtResource("8_fire"), ExtResource("9_oil"), ExtResource("10_steam"), ExtResource("11_lava"), ExtResource("12_acid"), ExtResource("13_plant"), ExtResource("14_gunpowder"), ExtResource("15_ice"), ExtResource("16_snow"), ExtResource("17_dirt"), ExtResource("18_salt"), ExtResource("19_coal"), ExtResource("20_ash"), ExtResource("21_mud"), ExtResource("22_metal"), ExtResource("23_glass"), ExtResource("24_tnt"), ExtResource("25_gasoline"), ExtResource("26_concrete"), ExtResource("27_seed"), ExtResource("28_smoke"), ExtResource("29_natgas"), ExtResource("30_void"), ExtResource("31_spring"), ExtResource("32_c4"), ExtResource("33_rust")])

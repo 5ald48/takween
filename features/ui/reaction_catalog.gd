@@ -17,6 +17,18 @@ const PLANT: int = MaterialData.Id.PLANT
 const ICE: int = MaterialData.Id.ICE
 const SALT: int = MaterialData.Id.SALT
 const TNT: int = MaterialData.Id.TNT
+const STONE: int = MaterialData.Id.STONE
+const DIRT: int = MaterialData.Id.DIRT
+const MUD: int = MaterialData.Id.MUD
+const METAL: int = MaterialData.Id.METAL
+const CONCRETE: int = MaterialData.Id.CONCRETE
+const SEED: int = MaterialData.Id.SEED
+const SMOKE: int = MaterialData.Id.SMOKE
+const NATGAS: int = MaterialData.Id.NATGAS
+const VOID: int = MaterialData.Id.VOID
+const SPRING: int = MaterialData.Id.SPRING
+const C4: int = MaterialData.Id.C4
+const RUST: int = MaterialData.Id.RUST
 
 
 ## One row of the tab: "inputs_a + inputs_b -> result". inputs_b may be empty
@@ -43,6 +55,7 @@ static func build(library: MaterialLibrary) -> Array[Reaction]:
 	var ignitable_ids: Array[int] = []
 	var explosive_ids: Array[int] = []
 	var tnt_ids: Array[int] = []
+	var c4_ids: Array[int] = []
 	var dissolvable_ids: Array[int] = []
 	for data: MaterialData in library.materials:
 		if data.ignite_chance > 0:
@@ -51,6 +64,8 @@ static func build(library: MaterialLibrary) -> Array[Reaction]:
 		if data.explosive:
 			if data.id == TNT:
 				tnt_ids.append(data.id)
+			elif data.id == C4:
+				c4_ids.append(data.id)
 			else:
 				explosive_ids.append(data.id)
 		if data.dissolvable:
@@ -63,6 +78,7 @@ static func build(library: MaterialLibrary) -> Array[Reaction]:
 		var outcome: String = "Explodes" if data.explosive else "Catches fire"
 		list.append(Reaction.new("FIRE", [FIRE], [data.id], outcome, "%d%% per tick" % data.ignite_chance))
 	list.append(Reaction.new("FIRE", [FIRE], [WATER], "The water turns into steam and the fire goes out"))
+	list.append(Reaction.new("FIRE", [FIRE], [], "A dying flame sometimes leaves a puff of smoke", "1% per tick"))
 
 	# --- Lava: ignites everything flammable at once
 	list.append(Reaction.new("LAVA", [LAVA], [WATER], "The water turns into steam and the lava cools into stone"))
@@ -82,10 +98,25 @@ static func build(library: MaterialLibrary) -> Array[Reaction]:
 	list.append(Reaction.new("WATER", [ICE], [FIRE, LAVA], "The ice melts into water", "25% per tick"))
 	list.append(Reaction.new("WATER", [STEAM], [], "Condenses back into water (0.3% per tick) or fades away (0.2% per tick)"))
 
+	# --- Gases
+	list.append(Reaction.new("GASES", [SMOKE], [], "Fades away", "1.5% per tick"))
+	list.append(Reaction.new("GASES", [NATGAS], [], "Thins out very slowly, so it can be trapped and pooled", "0.1% per tick"))
+	list.append(Reaction.new("GASES", [NATGAS], [FIRE, LAVA], "Burns away at once. A burning gas cell sometimes pops with a small blast (radius %d), and a big cloud can chain into a large one." % SandWorld.GAS_BLAST_RADIUS, "%d%% per burning cell" % SandWorld.GAS_BLAST_CHANCE))
+
+	# --- Building and other materials
+	list.append(Reaction.new("OTHER", [CONCRETE], [WATER], "The concrete sets into stone", "8% per tick"))
+	list.append(Reaction.new("OTHER", [SEED], [DIRT, MUD, WATER], "A seed resting on dirt or mud and touching water sprouts into a plant", "10% per tick"))
+	list.append(Reaction.new("OTHER", [RUST], [METAL, WATER], "While water touches the rust, the metal next to it crumbles into more rust", "4% per tick"))
+	list.append(Reaction.new("OTHER", [VOID], [], "Erases one neighbouring cell every tick (everything except the map border)"))
+	list.append(Reaction.new("OTHER", [SPRING], [], "Pours water into the empty cell below it, or beside it when blocked", "40% per tick"))
+
 	# --- Explosions
 	if not tnt_ids.is_empty():
 		var tnt_blast: String = "When ignited: a fireball that grows to radius %d over a few ticks (more TNT piled together makes it bigger, up to %d). Destroys everything except stone, throws sand and water outward, and sets off other explosives in range." % [SandWorld.TNT_BLAST_RADIUS, SandWorld.TNT_MAX_BLAST_RADIUS]
 		list.append(Reaction.new("EXPLOSIVES", tnt_ids, [], tnt_blast))
+	if not c4_ids.is_empty():
+		var c4_blast: String = "When ignited: like TNT but bigger, a growing fireball with final radius %d (merging piles reach up to %d). Stone survives. Harder to ignite than TNT." % [SandWorld.C4_BLAST_RADIUS, SandWorld.TNT_MAX_BLAST_RADIUS]
+		list.append(Reaction.new("EXPLOSIVES", c4_ids, [], c4_blast))
 	if not explosive_ids.is_empty():
 		var blast: String = "When ignited: blast of radius %d. Stone survives, everything else in range is destroyed or turns into fire." % SandWorld.BLAST_RADIUS
 		list.append(Reaction.new("EXPLOSIVES", explosive_ids, [], blast))

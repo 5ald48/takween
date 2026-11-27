@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-11-27
+- Added 9 materials, using the last free ids (22 - 30): Gasoline, Concrete, Seed, Smoke, Natural Gas,
+  Void, Spring, C4, Rust. Two new `MaterialData.Kind` values (`VOID`, `SPRING`).
+- `sand_world.gd`: new reaction functions `_concrete_react`, `_seed_react`, `_rust_react`, `_void`,
+  `_spring`; `_gas` now treats steam, smoke and natural gas separately (only steam condenses);
+  dying fire leaves smoke 20% of the time; `_explode` handles C4 (radius 28); burning natural gas
+  sometimes starts a small blast. The resting-powder check in `_simulate_chunk` is now
+  `mid == SALT or mid >= CONCRETE` (one compare for everything else).
+- `reaction_catalog.gd`: new GASES and OTHER groups, C4 entry, smoke note under FIRE.
+- `tools/check.gd`: 5 new checks (concrete, seed, void, spring, rust). **Written but not run:**
+  there was no way to run Godot in this session.
+- Not measured: the cost of smoke (more gas cells keep chunks awake) and of big natural gas clouds.
+- All 31 ids are used now; the next material needs a wider cell.
+
 ## 2026-11-26 (cleanup after adding the Godot skill)
 - Added `CLAUDE.md` (project facts filled in; the Godot executable path is still a placeholder).
 - Added `tools/check.gd`: headless checks (sand falls, lava + water make stone, save/load round

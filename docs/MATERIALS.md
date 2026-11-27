@@ -23,6 +23,15 @@
 | Metal | Static and solid. Acid cannot dissolve it (explosions still destroy it, only stone survives). |
 | Glass | Static and solid. Made when lava melts sand. Acid cannot dissolve it. Explosions still destroy it. |
 | TNT | Static block. When fire or lava touches it, a fireball grows to radius 20 over a few ticks: everything except stone is destroyed or turns into fire, sand and water are thrown outward, and other TNT in range chains. |
+| Gasoline | Light liquid, floats on water. Catches fire very easily (90%). |
+| Concrete | Powder. Sets into stone when it touches water. Eaten by acid. |
+| Seed | Light powder. Resting on dirt or mud with water touching it, it sprouts into a plant. Burns. |
+| Smoke | Gas. Left behind by some dying flames. Rises and fades away quickly. |
+| Natural Gas | Gas. Rises and thins out very slowly, so it can be pooled. Burns away at once when lit, and a burning cell sometimes pops with a small blast. |
+| Void | Static. Erases one neighbouring cell every tick (never the map border). |
+| Spring | Static. Pours water into the empty cell below it, or beside it when blocked. |
+| C4 | Static block, harder to ignite than TNT. Same kind of growing fireball but bigger (radius 28, up to 30 when piles merge). |
+| Rust | Powder. While water touches it, the metal next to it crumbles into more rust. Metal never rusts by itself, rust has to be painted next to it. |
 
 Heavier materials sink through lighter ones (sand sinks in water, oil floats on water, and so on).
 
@@ -34,7 +43,9 @@ Heavier materials sink through lighter ones (sand sinks in water, oil floats on 
    `materials` array).
 3. Add the id to `MaterialData.Id` in `resources/material_data.gd`.
 
-Ids are stored in 5 bits: use 0 - 30. Id 31 is reserved for the border.
+Ids are stored in 5 bits: use 0 - 30. Id 31 is reserved for the border. **All ids 0 - 30 are now
+used**, so the next material needs a wider cell (a second byte per cell, or fewer shade bits). Plan
+that as its own task: it touches `SimTables`, the save format and the chunk loop.
 
 If the new material only needs existing behavior (a powder, a liquid, something flammable or
 explosive, something acid can eat), that is all. New behavior goes in `SandWorld`: add a branch

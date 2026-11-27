@@ -5,7 +5,7 @@ Project-specific facts live in section 1.
 
 ## 1. Project Information
 
-- Game: **Takween** (folder name: `sandfall`). Falling-sand sandbox. Core loop: paint materials onto a 480 x 320 cell map and watch them react (21 materials, 4 tools, undo/redo, 3 save slots).
+- Game: **Takween** (folder name: `sandfall`). Falling-sand sandbox. Core loop: paint materials onto a 480 x 320 cell map and watch them react (30 materials, 4 tools, undo/redo, 3 save slots).
 - Engine: Godot 4.7 (`config/features` in `project.godot` is the source of truth; re-check it).
 - Language: GDScript, pure (no shaders, no C#, no native code by design).
 - Renderer: `gl_compatibility` (required for web export).

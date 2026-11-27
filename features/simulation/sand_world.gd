@@ -37,6 +37,16 @@ const STEAM: int = MaterialData.Id.STEAM
 const LAVA: int = MaterialData.Id.LAVA
 const PLANT: int = MaterialData.Id.PLANT
 const ICE: int = MaterialData.Id.ICE
+const DIRT: int = MaterialData.Id.DIRT
+const MUD: int = MaterialData.Id.MUD
+const METAL: int = MaterialData.Id.METAL
+const CONCRETE: int = MaterialData.Id.CONCRETE
+const SEED: int = MaterialData.Id.SEED
+const SMOKE: int = MaterialData.Id.SMOKE
+const NATGAS: int = MaterialData.Id.NATGAS
+const C4: int = MaterialData.Id.C4
+const RUST: int = MaterialData.Id.RUST
+const VOID: int = MaterialData.Id.VOID
 const BORDER: int = MaterialData.BORDER_ID
 const ID_MASK: int = MaterialData.ID_MASK
 
@@ -47,10 +57,15 @@ const KIND_FIRE: int = MaterialData.Kind.FIRE
 const KIND_GAS: int = MaterialData.Kind.GAS
 const KIND_ACID: int = MaterialData.Kind.ACID
 const KIND_PLANT: int = MaterialData.Kind.PLANT
+const KIND_VOID: int = MaterialData.Kind.VOID
+const KIND_SPRING: int = MaterialData.Kind.SPRING
 
 const BLAST_RADIUS: int = 5          # gunpowder: instant blast
 const TNT: int = MaterialData.Id.TNT
 const TNT_BLAST_RADIUS: int = 20     # TNT: final radius of the growing blast (cells)
+const C4_BLAST_RADIUS: int = 28      # C4: a bigger blast than TNT (must stay <= TNT_MAX_BLAST_RADIUS)
+const GAS_BLAST_RADIUS: int = 6      # a burning natural gas cell sometimes pops with a small blast
+const GAS_BLAST_CHANCE: int = 4      # percent of ignited natural gas cells that pop
 const BLAST_GROW: int = 2            # cells the TNT blast front advances per tick
 const MAX_BLASTS: int = 40           # above this many live blasts, new ones stay small (keeps chains cheap)
 const TNT_MAX_BLAST_RADIUS: int = 30 # piled-up TNT merges into one bigger blast, up to this radius
@@ -608,16 +623,42 @@ func _simulate_chunk(cx: int, cy: int, off: int) -> void:
 					if _plant(i, r):
 						any = true
 					continue
+				elif kind == KIND_VOID:
+					if _void(i, r):
+						any = true
+					continue
+				elif kind == KIND_SPRING:
+					any = true      # a spring keeps its chunk awake while it flows
+					_spring(i, r)
+					continue
 				else:               # ice
 					if _ice(i, r):
 						any = true
 					continue
 
-			# salt dissolves into water (checked here because it is a plain powder otherwise)
-			if (v & ID_MASK) == SALT:
-				if _salt_react(i, r):
-					any = true
-					continue
+			# powders that react while they rest: salt (id 15) and the newer ids (concrete, seed, rust).
+			# One cheap compare for every other powder and liquid.
+			var mid: int = v & ID_MASK
+			if mid == SALT or mid >= CONCRETE:
+				if mid == SALT:
+					if _salt_react(i, r):
+						any = true
+						continue
+				elif mid == CONCRETE:
+					var cres: int = _concrete_react(i, r)
+					if cres > 0:
+						any = true
+					if cres == 2:
+						continue
+				elif mid == SEED:
+					var sres: int = _seed_react(i, r)
+					if sres > 0:
+						any = true
+					if sres == 2:
+						continue
+				elif mid == RUST:
+					if _rust_react(i, r):
+						any = true
 
 			# powder, liquid, lava and acid: fall, slide diagonally, liquids spread sideways
 			var e: int = (v & ID_MASK) << 8
@@ -675,15 +716,23 @@ func _ignite_cell(n: int, r: int) -> void:
 	if _boom[_grid[n]] == 1:
 		_explode(n, r)
 	else:
+		var was_gas: bool = (_grid[n] & ID_MASK) == NATGAS
 		_put(n, _make(FIRE, r))
+		if was_gas and (r >> 12) % 100 < GAS_BLAST_CHANCE:
+			_spawn_blast(n, GAS_BLAST_RADIUS)   # gas flash: a small pop now and then
 	_moved[n] = 1
 
 
 @warning_ignore("integer_division")
 func _explode(center: int, r: int) -> void:
-	if (_grid[center] & ID_MASK) == TNT:
+	var cid: int = _grid[center] & ID_MASK
+	if cid == TNT:
 		_put(center, _make(FIRE, r))
 		_spawn_blast(center, TNT_BLAST_RADIUS)
+		return
+	if cid == C4:
+		_put(center, _make(FIRE, r))
+		_spawn_blast(center, C4_BLAST_RADIUS)
 		return
 	var cx: int = center % SW
 	var cy: int = center / SW
@@ -866,6 +915,89 @@ func _salt_react(i: int, r: int) -> bool:
 	return true
 
 
+## Concrete next to water slowly sets into stone.
+## 0: no water nearby, 1: water nearby but it has not set yet, 2: it set (the cell became stone).
+func _concrete_react(i: int, r: int) -> int:
+	var wet: bool = false
+	for k in 4:
+		if (_grid[i + _offs4[k]] & ID_MASK) == WATER:
+			wet = true
+			break
+	if not wet:
+		return 0
+	if (r >> 8) % 100 >= 8:
+		return 1
+	_put(i, _make(STONE, r))
+	_moved[i] = 1
+	return 2
+
+
+## A seed that rests on dirt or mud and touches water sprouts into a plant.
+## 0: not planted or no water yet, 1: planted and wet but not sprouted yet, 2: it sprouted.
+func _seed_react(i: int, r: int) -> int:
+	var ground: int = _grid[i + SW] & ID_MASK
+	if ground != DIRT and ground != MUD:
+		return 0
+	var wet: bool = false
+	for k in 4:
+		if (_grid[i + _offs4[k]] & ID_MASK) == WATER:
+			wet = true
+			break
+	if not wet:
+		return 0
+	if (r >> 8) % 100 >= 10:
+		return 1
+	_put(i, _make(PLANT, r))
+	_moved[i] = 1
+	return 2
+
+
+## Rust spreads into adjacent metal while it is touching water. True = keep awake.
+func _rust_react(i: int, r: int) -> bool:
+	var wet: bool = false
+	var metal: int = -1
+	for k in 4:
+		var n: int = i + _offs4[k]
+		var t: int = _grid[n] & ID_MASK
+		if t == WATER:
+			wet = true
+		elif t == METAL:
+			metal = n
+	if not wet or metal < 0:
+		return false
+	if (r >> 8) % 100 < 4:
+		_put(metal, _make(RUST, r))   # the metal crumbles into rust powder
+		_moved[metal] = 1
+	return true
+
+
+## Void erases one random neighbour per tick (everything except the map border).
+## True = it erased something, so the chunk stays awake.
+func _void(i: int, r: int) -> bool:
+	var n: int = i + _offs4[(r >> 4) & 3]
+	var t: int = _grid[n] & ID_MASK
+	if t == EMPTY or t == BORDER or t == VOID:
+		return false
+	_put(n, 0)
+	_moved[n] = 1
+	return true
+
+
+## A spring slowly pours water into the empty cell below it (or beside it when blocked).
+func _spring(i: int, r: int) -> void:
+	if (r >> 8) % 100 >= 40:
+		return
+	var below: int = i + SW
+	if _grid[below] == 0:
+		_put(below, _make(WATER, r))
+		_moved[below] = 1
+		return
+	var side: int = i + (((r >> 1) & 1) * 2 - 1)
+	if _grid[side] == 0:
+		_put(side, _make(WATER, r))
+		_moved[side] = 1
+
+
 func _fire(i: int, r: int) -> void:
 	var chance: int = (r >> 8) % 100
 	var n: int = i + _offs4[(r >> 4) & 3]
@@ -881,7 +1013,10 @@ func _fire(i: int, r: int) -> void:
 		return
 	var life: int = (r >> 16) % 100
 	if life < 5:
-		_put(i, 0)
+		if (r >> 20) % 5 == 0:
+			_put(i, _make(SMOKE, r))   # some dying flames leave a puff of smoke
+		else:
+			_put(i, 0)
 		return
 	if life < 30:
 		_put(i, _make(FIRE, r))   # flicker: new shade
@@ -892,11 +1027,20 @@ func _fire(i: int, r: int) -> void:
 
 func _gas(i: int, r: int) -> void:
 	var chance: int = (r >> 8) % 1000
-	if chance < 3:
-		_put(i, _make(WATER, r))   # condenses
-		return
-	if chance < 5:
-		_put(i, 0)                 # dissipates
+	var gid: int = _grid[i] & ID_MASK
+	if gid == STEAM:
+		if chance < 3:
+			_put(i, _make(WATER, r))   # condenses
+			return
+		if chance < 5:
+			_put(i, 0)                 # dissipates
+			return
+	elif gid == SMOKE:
+		if chance < 15:
+			_put(i, 0)                 # smoke fades quickly
+			return
+	elif chance < 1:
+		_put(i, 0)                     # natural gas thins out very slowly
 		return
 	var up: int = i - SW
 	if _rise[_grid[up]] == 1 and chance > 150:
