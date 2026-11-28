@@ -13,6 +13,7 @@ enum Tool { BRUSH, LINE, BOX, FILL }
 
 const ZOOM_STEPS: Array[int] = [1, 2, 3, 4, 6, 8, 12]
 const DEFAULT_ZOOM: int = 2
+const FRAME_WIDTH: float = 1.0   # thickness of the frame around the map, in pixels
 
 @export var tool_material: int = MaterialData.Id.SAND
 @export var brush_size: int = 4
@@ -111,7 +112,7 @@ func _on_resized() -> void:
 ## Thin frame around the map so its edge is visible against the dark background.
 func _draw() -> void:
 	var map_rect := Rect2(_pan, Vector2(SandWorld.W, SandWorld.H) * float(zoom))
-	draw_rect(map_rect.grow(2.0), Color(0.46, 0.31, 0.18, 1.0), false, 2.0)
+	draw_rect(map_rect.grow(FRAME_WIDTH * 0.5), Color(0.46, 0.31, 0.18, 1.0), false, FRAME_WIDTH)
 
 
 func _zoom_step(direction: int) -> void:

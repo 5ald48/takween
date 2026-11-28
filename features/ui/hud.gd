@@ -30,6 +30,9 @@ const TOOL_TIPS: Array[String] = [
 const SLOT_COUNT: int = 3
 const SWATCH_SIZE: int = 20
 const SWATCH_BORDER: int = 2
+const GRABBER_SIZE: int = 18
+const GRABBER_BORDER: int = 3
+const SCROLL_GAP: int = 10
 const CATEGORY_NAMES: Array[String] = ["POWDERS", "LIQUIDS", "GASES AND FIRE", "SOLIDS AND OTHER"]
 const HELP_SHOW: String = "Show controls  (H)"
 const HELP_HIDE: String = "Hide controls  (H)"
@@ -83,10 +86,13 @@ var _source_button: Button
 
 
 func _ready() -> void:
+	_pad_scroll_content()
 	_swatch_style.set_corner_radius_all(0)
 	_swatch_style.set_border_width_all(3)
 	_current_swatch.add_theme_stylebox_override("panel", _swatch_style)
 
+	_style_slider_grabber(_brush_slider)
+	_style_slider_grabber(_speed_slider)
 	_build_material_buttons()
 	_build_tool_buttons()
 	_build_reaction_list()
@@ -249,6 +255,40 @@ func _build_tool_buttons() -> void:
 	var tool_parent: Node = _tool_row.get_parent()
 	tool_parent.add_child(_source_button)
 	tool_parent.move_child(_source_button, _tool_row.get_index() + 1)
+
+
+## ScrollContainer's own scrollbar separation has no effect, so the content gets a right margin instead.
+## That leaves a gap between the content and the vertical scrollbar.
+func _pad_scroll_content() -> void:
+	var scroll: ScrollContainer = $SidePanel/Margin/Scroll
+	var content: Control = scroll.get_node("VBox")
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_right", SCROLL_GAP)
+	scroll.add_child(pad)
+	content.reparent(pad, false)
+
+
+## Replaces the default see-through round slider handle with a solid, square, opaque one.
+func _style_slider_grabber(slider: HSlider) -> void:
+	var normal: ImageTexture = _grabber_texture(Color(1.0, 1.0, 1.0, 1.0))
+	var highlight: ImageTexture = _grabber_texture(Color(0.85, 1.0, 0.88, 1.0))
+	var disabled: ImageTexture = _grabber_texture(Color(0.78, 0.72, 0.58, 1.0))
+	slider.add_theme_icon_override("grabber", normal)
+	slider.add_theme_icon_override("grabber_highlight", highlight)
+	slider.add_theme_icon_override("grabber_disabled", disabled)
+
+
+## A fully opaque square with a dark brown border, same palette as the swatches.
+func _grabber_texture(fill: Color) -> ImageTexture:
+	var img: Image = Image.create_empty(GRABBER_SIZE, GRABBER_SIZE, false, Image.FORMAT_RGBA8)
+	var edge_color := Color(0.3, 0.19, 0.11, 1.0)
+	for y in GRABBER_SIZE:
+		for x in GRABBER_SIZE:
+			var on_edge: bool = x < GRABBER_BORDER or y < GRABBER_BORDER \
+					or x >= GRABBER_SIZE - GRABBER_BORDER or y >= GRABBER_SIZE - GRABBER_BORDER
+			img.set_pixel(x, y, edge_color if on_edge else fill)
+	return ImageTexture.create_from_image(img)
 
 
 ## A square pixel-art color chip with a dark brown 2px edge, so light materials stay visible on the parchment panel.

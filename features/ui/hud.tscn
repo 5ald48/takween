@@ -20,7 +20,7 @@ grow_vertical = 2
 layout_mode = 2
 theme_override_constants/margin_left = 14
 theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 14
+theme_override_constants/margin_right = 8
 theme_override_constants/margin_bottom = 12
 
 [node name="Scroll" type="ScrollContainer" parent="SidePanel/Margin"]
