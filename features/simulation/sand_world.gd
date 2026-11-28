@@ -1,8 +1,9 @@
 class_name SandWorld
 extends Node
 ## The falling-sand simulation: grid, chunks, command queue and the threaded tick loop.
-## It knows nothing about rendering or UI. It emits frame_ready with RGBA pixels, and other
-## nodes send it commands (strokes, shapes, fill, undo, save/load) through queue_*() methods.
+## It knows nothing about rendering or UI. It emits frame_ready with the raw grid bytes (a shader
+## turns them into colors), and other nodes send it commands (strokes, shapes, fill, undo,
+## save/load) through queue_*() methods.
 ##
 ## Threading model (when use_threads is on):
 ##  * the whole tick runs on a dedicated SimThread, so it overlaps the main thread's
@@ -13,7 +14,8 @@ extends Node
 ##  * the main thread only touches the grid while the sim thread is idle: commands are
 ##    queued and applied at the tick boundary
 
-signal frame_ready(pixels: PackedByteArray)
+signal frame_ready(cells: PackedByteArray)         # raw grid, SW x SH bytes (decoded to colors by a shader)
+signal sources_ready(sources: PackedByteArray)     # per cell: material a source there emits, SW x SH bytes
 signal message(text: String)
 
 const W: int = 480
@@ -93,7 +95,6 @@ var sim_ms: float = 0.0           # smoothed tick time
 var active_chunks: int = 0
 
 var _tables: SimTables
-var _col: PackedInt32Array
 var _kind_of: PackedByteArray
 var _rise: PackedByteArray
 var _enter: PackedByteArray
@@ -107,7 +108,6 @@ var _max_id: int = 0
 
 var _grid: PackedByteArray = PackedByteArray()      # low 7 bits id, high 1 bit shade
 var _moved: PackedByteArray = PackedByteArray()     # cell already moved this tick
-var _pix: PackedInt32Array = PackedInt32Array()     # one RGBA int32 per cell
 var _changed: PackedByteArray = PackedByteArray()   # chunk flags: something happened here
 var _active: PackedByteArray = PackedByteArray()    # chunk flags: simulate this tick
 
@@ -115,7 +115,6 @@ var _active: PackedByteArray = PackedByteArray()    # chunk flags: simulate this
 # which material it emits. A source is active while the marker is there, so erasing the cell,
 # undo, clear and load all work without extra bookkeeping. _source_cells is the work list
 # (rebuilt from _src by _rebuild_sources whenever the grid is replaced).
-var _src_col: PackedInt32Array
 var _src: PackedByteArray = PackedByteArray()          # per cell: material a source there emits (0 = none)
 var _listed: PackedByteArray = PackedByteArray()       # per cell: 1 if it is in _source_cells
 var _source_cells: PackedInt32Array = PackedInt32Array()
@@ -135,6 +134,7 @@ var _budget: float = 0.0
 var _step_once: bool = false
 var _ticks_to_run: int = 0
 var _dirty: bool = true
+var _src_dirty: bool = true         # _src changed: the source texture must be uploaded again
 var _runner: SimThread = SimThread.new()
 
 # Live TNT blasts, 3 ints each: grid index of the center, current radius, final radius.
@@ -147,7 +147,6 @@ func _ready() -> void:
 	assert(library != null, "SandWorld needs a MaterialLibrary")
 	_tables = SimTables.new(library)
 
-	_col = _tables.col
 	_kind_of = _tables.kind_of
 	_rise = _tables.rise
 	_enter = _tables.enter
@@ -156,7 +155,6 @@ func _ready() -> void:
 	_dissolvable = _tables.dissolvable
 	_blast_proof = _tables.blast_proof
 	_rnd = _tables.rnd
-	_src_col = _tables.src_col
 	for data in library.materials:
 		_max_id = maxi(_max_id, data.id)
 
@@ -167,8 +165,6 @@ func _ready() -> void:
 	_src.fill(0)
 	_listed.resize(SW * SH)
 	_listed.fill(0)
-	_pix.resize(SW * SH)
-	_pix.fill(_col[0])
 
 	_changed.resize(TOTAL_CHUNKS)
 	_active.resize(TOTAL_CHUNKS)
@@ -225,6 +221,16 @@ func is_source_at(x: int, y: int) -> bool:
 		return false
 	var i: int = (y + 1) * SW + x + 1
 	return (_grid[i] & ID_MASK) == BORDER and _src[i] != 0
+
+
+## Cell byte -> RGBA8 color, 256 entries of 4 bytes (R, G, B, A). Static: built once from the library.
+func get_cell_palette() -> PackedByteArray:
+	return _tables.col.to_byte_array()
+
+
+## [(material id << 1) | checker parity] -> RGBA8 color of a source marker cell, 256 entries.
+func get_source_palette() -> PackedByteArray:
+	return _tables.src_col.to_byte_array()
 
 
 ## Cell coordinates below are interior coordinates (0..W-1, 0..H-1).
@@ -310,10 +316,15 @@ func _run_ticks() -> void:
 		step()
 
 
+## slice(0) hands the view a private copy, so the simulation threads never share (and copy-on-write)
+## the live grid with the texture upload.
 func _emit_frame() -> void:
+	if _src_dirty:
+		_src_dirty = false
+		sources_ready.emit(_src.slice(0))
 	if _dirty:
 		_dirty = false
-		frame_ready.emit(_pix.to_byte_array())
+		frame_ready.emit(_grid.slice(0))
 
 
 func _apply_commands() -> void:
@@ -429,7 +440,6 @@ func _flood_fill(x: int, y: int, id: int, as_source: bool = false) -> void:
 		else:
 			var v: int = 0 if id == EMPTY else _make(id, _rnd[i & 0xFFFF])
 			_grid[i] = v
-			_pix[i] = _col[v]
 		stack.append(i - 1)
 		stack.append(i + 1)
 		stack.append(i - SW)
@@ -453,15 +463,16 @@ func _place_source(i: int, id: int) -> bool:
 	var y: int = i / SW - 1
 	_grid[i] = BORDER
 	_src[i] = id
-	_pix[i] = _src_col[(id << 1) | ((x + y) & 1)]
+	_src_dirty = true
 	_changed[(y >> 4) * CHUNKS_X + (x >> 4)] = 1
 	_dirty = true
 	return true
 
 
-## Rebuilds the source work list from _src and the markers in _grid, and redraws the markers.
-## Called after the whole grid was replaced (undo, redo, load).
+## Rebuilds the source work list from _src and the markers in _grid, and flags the source
+## texture for upload. Called after the whole grid was replaced (undo, redo, load).
 func _rebuild_sources() -> void:
+	_src_dirty = true
 	_source_cells.clear()
 	_listed.fill(0)
 	for y in H:
@@ -472,14 +483,12 @@ func _rebuild_sources() -> void:
 			if id != 0 and (_grid[i] & ID_MASK) == BORDER and _source_cells.size() < MAX_SOURCE_CELLS:
 				_source_cells.append(i)
 				_listed[i] = 1
-				_pix[i] = _src_col[(id << 1) | ((x + y) & 1)]
 
 
 ## Write a cell by interior coordinates and wake its chunk.
 func _set_cell(x: int, y: int, v: int) -> void:
 	var i: int = (y + 1) * SW + x + 1
 	_grid[i] = v
-	_pix[i] = _col[v]
 	_changed[(y >> 4) * CHUNKS_X + (x >> 4)] = 1
 	_dirty = true
 
@@ -492,15 +501,13 @@ func _clear_all() -> void:
 		var row: int = (y + 1) * SW + 1
 		for x in W:
 			_grid[row + x] = 0
-			_pix[row + x] = _col[0]
 	_changed.fill(1)
 	_dirty = true
 
 
-func _rebuild_pix() -> void:
+## The whole grid was replaced (undo, redo, load): refresh everything derived from it.
+func _after_grid_replaced() -> void:
 	_blasts.clear()
-	for i in _grid.size():
-		_pix[i] = _col[_grid[i]]
 	_rebuild_sources()
 	_changed.fill(1)
 	_dirty = true
@@ -521,7 +528,7 @@ func _undo() -> void:
 		return
 	_redo_stack.append(_grid.duplicate())
 	_grid = _undo_stack.pop_back()
-	_rebuild_pix()
+	_after_grid_replaced()
 
 
 func _redo() -> void:
@@ -530,7 +537,7 @@ func _redo() -> void:
 		return
 	_undo_stack.append(_grid.duplicate())
 	_grid = _redo_stack.pop_back()
-	_rebuild_pix()
+	_after_grid_replaced()
 
 
 # ---------------------------------------------------------------- save / load
@@ -627,7 +634,7 @@ func _load_slot(slot: int) -> void:
 		if sx >= 1 and sx <= W and sy >= 1 and sy <= H and sid >= 1 and sid <= _max_id:
 			_grid[cell] = BORDER
 			_src[cell] = sid
-	_rebuild_pix()
+	_after_grid_replaced()
 	message.emit("Loaded slot %d" % slot)
 
 
@@ -639,7 +646,6 @@ func _make(id: int, r: int) -> int:
 
 func _put(i: int, v: int) -> void:
 	_grid[i] = v
-	_pix[i] = _col[v]
 
 
 func _swap(a: int, b: int) -> void:
@@ -647,8 +653,6 @@ func _swap(a: int, b: int) -> void:
 	var vb: int = _grid[b]
 	_grid[a] = vb
 	_grid[b] = va
-	_pix[a] = _col[vb]
-	_pix[b] = _col[va]
 	_moved[b] = 1
 
 
@@ -831,8 +835,6 @@ func _simulate_chunk(cx: int, cy: int, off: int) -> void:
 				var vt: int = _grid[tgt]
 				_grid[tgt] = v
 				_grid[i] = vt
-				_pix[tgt] = _col[v]
-				_pix[i] = _col[vt]
 				_moved[tgt] = 1
 				any = true
 

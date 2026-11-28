@@ -4,6 +4,12 @@ Only mark an item done after it is implemented AND verified.
 
 ## Next
 
+- [ ] Verify the shader rendering (written; Godot 4.7.2 starts it with no errors, but the look was
+	  not checked): F5, paint a few materials and check the colors match what you had before, draw
+	  a Box of sources (`E`) and check the checkerboard markers, undo/redo, Clear, save/load, zoom and
+	  pan, threads on (`T`) and off. Then compare FPS / `sim_ms` (stats bar, `F`) with the old build
+	  (`git stash` or the previous commit) in a heavy scene and update `PERFORMANCE.md`.
+- [ ] Run `--script res://tools/check.gd` after the shader change (it does not test drawing)
 - [ ] Verify the 7-bit cell change and the 30 new materials (written, not run):
 	  `--headless --path . --quit`, then `--script res://tools/check.gd` (new checks: library ids,
 	  old SAN3 save converts, new materials behave), then F5: scroll the material list, paint a few
@@ -28,13 +34,12 @@ Only mark an item done after it is implemented AND verified.
 
 ## Later
 
+- [ ] If frames are still slow after the shader change, profile where: the simulation tick (chunking,
+	  cheaper per-cell code) is usually the bigger part, not drawing
 - [ ] Materials that need new reaction code in `SandWorld` (ids 61+ are free): fungus, liquid
 	  nitrogen, molten metal, sugar dissolving in water, poisonous chlorine, obsidian from lava +
 	  water, melting wax, honey thickness, ants. Remember to extend the resting-reaction id check
 	  (see `MATERIALS.md`, "Adding a material").
-- [ ] Measure before deciding: upload the grid as an `R8` texture and decode colors in a
-	  `canvas_item` shader (1 byte per cell instead of RGBA, no `_pix` writes in the hot loop).
-	  Only do it if the profiler shows the pixel path matters; it reverses the "no shaders" choice.
 - [ ] Drawing tools: curve, copy/paste region, spray
 - [ ] Named save slots with a thumbnail
 - [ ] Performance: lower simulation rate (30 Hz) or smaller map if the worst case is too slow

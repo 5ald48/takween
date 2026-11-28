@@ -22,7 +22,8 @@ features/
     sim_tables.gd              lookup tables built from the material resources
     sim_thread.gd              dedicated thread that runs the simulation tick
   world/
-    world_view.tscn / .gd      draws the map, zoom/pan, turns mouse input into commands
+    world_view.tscn / .gd      draws the map (shader), zoom/pan, turns mouse input into commands
+    world_view.gdshader        decodes the grid bytes into colors (palette lookup, source markers)
     cursor_overlay.gd          brush outline and line/box preview
   ui/
     hud.tscn / .gd             tool panel, stats bar, toast messages (emits signals only)
@@ -42,7 +43,8 @@ CLAUDE.md                      working rules for Claude Code in this project
 - **Call down, signal up.** `Main` connects `Hud` -> `WorldView` / `SandWorld` with signals;
   the children never reach into their parents.
 - **`SandWorld` knows nothing about rendering or UI.** It receives commands (`queue_stroke`,
-  `queue_rect`, `queue_fill`, `queue_undo`, ...) and emits `frame_ready` with RGBA pixels.
+  `queue_rect`, `queue_fill`, `queue_undo`, ...) and emits `frame_ready` with the raw grid bytes
+  (and `sources_ready` with the source map). It has no idea how they are drawn.
 - **Data lives in resources.** Toolbar buttons, colors and simulation tables are generated from
   `MaterialData` resources.
 
@@ -51,8 +53,11 @@ CLAUDE.md                      working rules for Claude Code in this project
 1. Hud / WorldView emit signals (material selected, stroke, undo, ...).
 2. `Main` forwards them to `SandWorld` as queued commands (`queue_stroke`, `queue_rect`,
    `queue_fill`, `queue_undo`, `queue_save`, ...).
-3. `SandWorld` applies commands between ticks, runs the tick, emits `frame_ready` with pixels.
-4. `WorldView` uploads the pixels to a texture.
+3. `SandWorld` applies commands between ticks, runs the tick, emits `frame_ready` with the grid
+   bytes (a private copy, so the live grid is never shared with the upload).
+4. `WorldView` uploads them to an `R8` texture; `world_view.gdshader` turns each byte into a color
+   with a 256 x 1 palette texture (`SandWorld.get_cell_palette()`). Source markers use a second
+   `R8` texture (`sources_ready`) and `get_source_palette()`.
 
 `SandWorld` knows nothing about rendering or UI.
 

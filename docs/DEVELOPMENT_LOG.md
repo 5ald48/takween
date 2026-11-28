@@ -1,5 +1,24 @@
 # Development log
 
+## 2026-11-28 (shader rendering)
+- The map is now drawn by a `canvas_item` shader (`features/world/world_view.gdshader`). `SandWorld`
+  no longer keeps an RGBA pixel buffer (`_pix`) or writes colors in the hot loop: `_simulate_chunk`,
+  `_put`, `_swap` and the editing helpers only write `_grid`. `frame_ready` now carries the raw
+  grid bytes (`_grid.slice(0)`, a private copy, SW x SH bytes) uploaded as an `R8` texture; the
+  shader looks each byte up in a 256 x 1 palette texture (`SandWorld.get_cell_palette()`).
+- Source markers: a new `sources_ready` signal carries `_src` (R8). It is sent only when `_src_dirty`
+  is set (`_place_source`, `_rebuild_sources`). The shader draws the checkerboard marker from
+  `get_source_palette()`.
+- `_rebuild_pix()` was renamed `_after_grid_replaced()` (it no longer rebuilds pixels).
+  `_col` and `_src_col` members were removed from `SandWorld` (the tables stay in `SimTables`).
+- Why: less work per moved cell (2 int32 writes less), 4x smaller copy and upload per frame.
+  "GDScript only" in this project means no C# / C++, not "no shaders".
+- Checked: Godot 4.7.2 starts the project and runs it for a few seconds with no errors (the shader
+  compiles). Warnings printed at start (integer division, redundant assert, `size` shadowing) are
+  in code this change did not touch; there was no run before the change to compare with.
+  **Not checked:** how the map looks (colors, source checkerboard), FPS / `sim_ms` before and
+  after, `tools/check.gd` (it does not touch drawing, but it was not run), threaded mode over time.
+
 ## 2026-11-28 (Bedrock)
 - New material **Bedrock** (id 61, `resources/materials/bedrock.tres`, `MaterialData.Id.BEDROCK`):
   static, solid, dark purple-grey. Nothing in the simulation destroys it: `_explode` and

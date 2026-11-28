@@ -1,8 +1,8 @@
 class_name WorldView
 extends Control
 ## Draws the simulation (with zoom and pan) and turns mouse input into editing commands.
-## It never touches the grid: it receives pixels through SandWorld.frame_ready and sends
-## commands through SandWorld.queue_*.
+## It never touches the grid: it receives the raw grid bytes through SandWorld.frame_ready (a
+## shader turns them into colors) and sends commands through SandWorld.queue_*.
 ##
 ## Mouse: LMB draws with the selected material, RMB erases, MMB drag pans,
 ## Ctrl+wheel zooms, wheel changes brush size (via the brush_wheel signal).
@@ -14,6 +14,8 @@ enum Tool { BRUSH, LINE, BOX, FILL }
 const ZOOM_STEPS: Array[int] = [1, 2, 3, 4, 6, 8, 12]
 const DEFAULT_ZOOM: int = 2
 const FRAME_WIDTH: float = 1.0   # thickness of the frame around the map, in pixels
+const GRID_SHADER: Shader = preload("res://features/world/world_view.gdshader")
+const PALETTE_SIZE: int = 256    # entries in the color lookup textures
 
 @export var tool_material: int = MaterialData.Id.SAND
 @export var brush_size: int = 4
@@ -31,16 +33,25 @@ var drag_source: bool = false        # source mode as it was when the current st
 @onready var _overlay: CursorOverlay = %Overlay
 
 var _world: SandWorld
-var _image: Image
+var _image: Image                 # R8: one grid byte per cell
 var _texture: ImageTexture
+var _source_image: Image          # R8: material each source cell emits
+var _source_texture: ImageTexture
+var _material: ShaderMaterial
 var _pan: Vector2 = Vector2.ZERO
 var _panning: bool = false
 var _last_cell: Vector2i = Vector2i.ZERO
 
 
 func _ready() -> void:
-	_image = Image.create_empty(SandWorld.SW, SandWorld.SH, false, Image.FORMAT_RGBA8)
+	_image = Image.create_empty(SandWorld.SW, SandWorld.SH, false, Image.FORMAT_R8)
 	_texture = ImageTexture.create_from_image(_image)
+	_source_image = Image.create_empty(SandWorld.SW, SandWorld.SH, false, Image.FORMAT_R8)
+	_source_texture = ImageTexture.create_from_image(_source_image)
+	_material = ShaderMaterial.new()
+	_material.shader = GRID_SHADER
+	_material.set_shader_parameter(&"source_map", _source_texture)
+	_canvas.material = _material
 	_canvas.texture = _texture
 	_canvas.region_rect = Rect2(1, 1, SandWorld.W, SandWorld.H)   # hide the border
 	_overlay.view = self
@@ -52,7 +63,10 @@ func _ready() -> void:
 
 func bind_world(world: SandWorld) -> void:
 	_world = world
+	_material.set_shader_parameter(&"palette", _make_palette(world.get_cell_palette()))
+	_material.set_shader_parameter(&"source_palette", _make_palette(world.get_source_palette()))
 	_world.frame_ready.connect(_on_frame_ready)
+	_world.sources_ready.connect(_on_sources_ready)
 
 
 func set_tool_material(id: int) -> void:
@@ -78,9 +92,19 @@ func reset_view() -> void:
 	_apply_view()
 
 
-func _on_frame_ready(pixels: PackedByteArray) -> void:
-	_image.set_data(SandWorld.SW, SandWorld.SH, false, Image.FORMAT_RGBA8, pixels)
+## A 256 x 1 RGBA8 lookup texture from packed RGBA bytes.
+func _make_palette(rgba: PackedByteArray) -> ImageTexture:
+	return ImageTexture.create_from_image(Image.create_from_data(PALETTE_SIZE, 1, false, Image.FORMAT_RGBA8, rgba))
+
+
+func _on_frame_ready(cells: PackedByteArray) -> void:
+	_image.set_data(SandWorld.SW, SandWorld.SH, false, Image.FORMAT_R8, cells)
 	_texture.update(_image)
+
+
+func _on_sources_ready(sources: PackedByteArray) -> void:
+	_source_image.set_data(SandWorld.SW, SandWorld.SH, false, Image.FORMAT_R8, sources)
+	_source_texture.update(_source_image)
 
 
 func _process(_delta: float) -> void:

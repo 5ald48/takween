@@ -7,7 +7,7 @@ Project-specific facts live in section 1.
 
 - Game: **Takween** (folder name: `sandfall`). Falling-sand sandbox. Core loop: paint materials onto a 480 x 320 cell map and watch them react (30 materials, 4 tools, undo/redo, 3 save slots).
 - Engine: Godot 4.7 (`config/features` in `project.godot` is the source of truth; re-check it).
-- Language: GDScript, pure (no shaders, no C#, no native code by design).
+- Language: GDScript (no C#, no native code by design). Shaders are allowed: the map is drawn by `features/world/world_view.gdshader`.
 - Renderer: `gl_compatibility` (required for web export).
 - Targets: Windows first; Web (itch.io / CrazyGames) possible. Web is single-threaded: multithreading turns itself off.
 - Viewport and art style: 1280x720, stretch `canvas_items` / `expand`, pixel map drawn at 2x.
