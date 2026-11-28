@@ -58,9 +58,13 @@ CLAUDE.md                      working rules for Claude Code in this project
 
 ## Grid format
 
-- `PackedByteArray`, one byte per cell: low 5 bits = material id (0 - 30), high 3 bits = shade.
-- Id 31 = border, a 1-cell frame around the grid so the hot loop needs no bounds checks.
+- `PackedByteArray`, one byte per cell: low 7 bits = material id (0 - 126), high 1 bit = shade
+  (two tones per material). The constants are `MaterialData.ID_BITS`, `ID_MASK`, `SHADE_MAX`
+  and `BORDER_ID`; all tables and the save code derive from them.
+- Id 127 = border, a 1-cell frame around the grid so the hot loop needs no bounds checks.
 - 16 x 16 chunks; only awake chunks are simulated.
+- History: the cell had 5 id bits and 3 shade bits until the 7-bit change. Old save files are
+  converted on load (see `SYSTEMS.md`).
 
 ## Threading
 

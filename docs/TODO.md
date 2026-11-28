@@ -4,6 +4,12 @@ Only mark an item done after it is implemented AND verified.
 
 ## Next
 
+- [ ] Verify the 7-bit cell change and the 30 new materials (written, not run):
+	  `--headless --path . --quit`, then `--script res://tools/check.gd` (new checks: library ids,
+	  old SAN3 save converts, new materials behave), then F5: scroll the material list, paint a few
+	  of the new materials, save in the editor build before and load after if you have an old slot.
+- [ ] Look at the HUD with 61 material buttons (the Tool row is now far down the scroll area);
+	  decide if the tool row should move above the materials or the list should get tabs
 - [ ] Verify Source mode (written, not run): `--headless --path . --quit`, then `--script res://tools/check.gd`,
 	  then F5: press `E`, draw a Box of water sources above a pool, erase with RMB, undo, save/load,
 	  put Void and TNT next to a source. Then measure `sim_ms` with a full 4096-cell source box.
@@ -20,10 +26,13 @@ Only mark an item done after it is implemented AND verified.
 
 ## Later
 
+- [ ] Materials that need new reaction code in `SandWorld` (ids 61+ are free): fungus, liquid
+	  nitrogen, molten metal, sugar dissolving in water, poisonous chlorine, obsidian from lava +
+	  water, melting wax, honey thickness, ants. Remember to extend the resting-reaction id check
+	  (see `MATERIALS.md`, "Adding a material").
 - [ ] Measure before deciding: upload the grid as an `R8` texture and decode colors in a
 	  `canvas_item` shader (1 byte per cell instead of RGBA, no `_pix` writes in the hot loop).
 	  Only do it if the profiler shows the pixel path matters; it reverses the "no shaders" choice.
-- [ ] New materials (ideas: dry ice, molten lead, fungus, ants)
 - [ ] Drawing tools: curve, copy/paste region, spray
 - [ ] Named save slots with a thumbnail
 - [ ] Performance: lower simulation rate (30 Hz) or smaller map if the worst case is too slow

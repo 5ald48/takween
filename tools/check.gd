@@ -17,9 +17,11 @@ var _failures: int = 0
 
 
 func _initialize() -> void:
+	_check_library_ids()
 	_check_sand_falls()
 	_check_lava_and_water()
 	_check_save_load_roundtrip()
+	_check_old_save_converts()
 	_check_tnt_keeps_border()
 	_check_concrete_sets()
 	_check_seed_sprouts()
@@ -29,6 +31,7 @@ func _initialize() -> void:
 	_check_source_emits()
 	_check_source_survives_and_erases()
 	_check_source_save_load()
+	_check_new_materials()
 	if _failures == 0:
 		print("check.gd: all checks passed")
 	else:
@@ -60,6 +63,23 @@ func _expect(condition: bool, label: String) -> void:
 func _free_world(world: SandWorld) -> void:
 	root.remove_child(world)
 	world.free()
+
+
+func _check_library_ids() -> void:
+	print("every material id is unique, in range, and listed in the library")
+	var lib: MaterialLibrary = LIBRARY
+	var seen: Dictionary[int, bool] = {}
+	var duplicates: int = 0
+	var out_of_range: int = 0
+	for data in lib.materials:
+		if seen.has(data.id):
+			duplicates += 1
+		seen[data.id] = true
+		if data.id < 0 or data.id >= MD.BORDER_ID:
+			out_of_range += 1
+	_expect(duplicates == 0, "no duplicate ids (%d found)" % duplicates)
+	_expect(out_of_range == 0, "all ids are below the border id %d (%d outside)" % [MD.BORDER_ID, out_of_range])
+	_expect(lib.materials.size() == MD.Id.size(), "library has one entry per Id enum value (%d / %d)" % [lib.materials.size(), MD.Id.size()])
 
 
 func _check_sand_falls() -> void:
@@ -96,6 +116,7 @@ func _check_save_load_roundtrip() -> void:
 	print("save / load round trip")
 	var world: SandWorld = _new_world()
 	world.queue_rect(Vector2i(10, 10), Vector2i(10, 10), MD.Id.STONE, true)   # stone never moves
+	world.queue_rect(Vector2i(12, 10), Vector2i(12, 10), MD.Id.DIAMOND, true) # an id above 31 must survive too
 	_tick(world, 1)
 	world.queue_save(TEST_SLOT)
 	_tick(world, 1)
@@ -105,6 +126,38 @@ func _check_save_load_roundtrip() -> void:
 	world.queue_load(TEST_SLOT)
 	_tick(world, 1)
 	_expect(world.get_material_at(10, 10) == MD.Id.STONE, "stone is back after load")
+	_expect(world.get_material_at(12, 10) == MD.Id.DIAMOND, "a material with an id above 31 is back after load")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://sandfall_slot%d.save" % TEST_SLOT))
+	_free_world(world)
+
+
+## Builds a SAN3 file by hand (5-bit ids, 3 shade bits, source marker = 31) and loads it.
+func _check_old_save_converts() -> void:
+	print("an old SAN3 save converts to the 7-bit cell layout")
+	var world: SandWorld = _new_world()
+	var raw: PackedByteArray = PackedByteArray()
+	raw.resize(SandWorld.W * SandWorld.H)
+	raw.fill(0)
+	raw[10 * SandWorld.W + 10] = MD.Id.STONE | (5 << 5)   # stone with an old shade of 5
+	raw[10 * SandWorld.W + 11] = 31                       # an old source marker: must be wiped
+	raw[10 * SandWorld.W + 12] = MD.Id.WOOD | (2 << 5)
+	var packed: PackedByteArray = raw.compress(FileAccess.COMPRESSION_ZSTD)
+	var file: FileAccess = FileAccess.open("user://sandfall_slot%d.save" % TEST_SLOT, FileAccess.WRITE)
+	_expect(file != null, "the test save file can be written")
+	if file != null:
+		file.store_32(SandWorld.SAVE_MAGIC_V3)
+		file.store_32(SandWorld.W)
+		file.store_32(SandWorld.H)
+		file.store_32(raw.size())
+		file.store_32(packed.size())
+		file.store_buffer(packed)
+		file.store_32(0)          # no sources
+		file.close()
+		world.queue_load(TEST_SLOT)
+		_tick(world, 1)
+		_expect(world.get_material_at(10, 10) == MD.Id.STONE, "old stone cell loads as stone")
+		_expect(world.get_material_at(11, 10) == MD.Id.EMPTY, "old marker id 31 does not turn into a material")
+		_expect(world.get_material_at(12, 10) == MD.Id.WOOD, "old wood cell loads as wood")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://sandfall_slot%d.save" % TEST_SLOT))
 	_free_world(world)
 
@@ -262,4 +315,53 @@ func _check_rust_eats_metal() -> void:
 	_tick(world, 400)
 	var metal: int = _count(world, MD.Id.METAL, 41, 316, 79, SandWorld.H - 2)
 	_expect(metal < 39 * 3, "some metal turned into rust (%d of %d metal cells left)" % [metal, 39 * 3])
+	_free_world(world)
+
+
+## The materials added together with the 7-bit cell layout (ids above 31).
+func _check_new_materials() -> void:
+	print("new materials (ids above 31) behave")
+	var world: SandWorld = _new_world()
+	# Gravel falls like sand.
+	world.queue_rect(Vector2i(100, 10), Vector2i(100, 10), MD.Id.GRAVEL, true)
+	_tick(world, SandWorld.H + 10)
+	_expect(world.get_material_at(100, SandWorld.H - 1) == MD.Id.GRAVEL, "gravel rests on the bottom row")
+	_free_world(world)
+
+	# Mercury is heavier than water: poured on top of it, it ends up underneath.
+	world = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(41, 312), Vector2i(79, 318), MD.Id.WATER, true)
+	world.queue_rect(Vector2i(41, 300), Vector2i(79, 303), MD.Id.MERCURY, true)
+	_tick(world, 400)
+	var mercury_low: int = _count(world, MD.Id.MERCURY, 41, 316, 79, SandWorld.H - 2)
+	var mercury_high: int = _count(world, MD.Id.MERCURY, 41, 281, 79, 310)
+	_expect(mercury_low > mercury_high, "mercury sank below the water (%d low, %d high)" % [mercury_low, mercury_high])
+	_free_world(world)
+
+	# Helium rises to the top of a closed box.
+	world = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(60, 316), Vector2i(60, 316), MD.Id.HELIUM, true)
+	_tick(world, 120)
+	_expect(_count(world, MD.Id.HELIUM, 41, 281, 79, 295) > 0, "helium rose to the top of the box")
+	_free_world(world)
+
+	# Napalm catches fire from fire next to it.
+	world = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(41, 312), Vector2i(79, 318), MD.Id.NAPALM, true)
+	world.queue_rect(Vector2i(60, 311), Vector2i(60, 311), MD.Id.FIRE, true)
+	_tick(world, 120)
+	var napalm_left: int = _count(world, MD.Id.NAPALM, 41, 281, 79, SandWorld.H - 2)
+	_expect(napalm_left < 39 * 7, "napalm burned (%d of %d cells left)" % [napalm_left, 39 * 7])
+	_free_world(world)
+
+	# Moss is a plant: it grows through water like plants do.
+	world = _new_world()
+	_glass_box(world, 40, 280, 80, SandWorld.H - 1)
+	world.queue_rect(Vector2i(41, 312), Vector2i(79, 318), MD.Id.WATER, true)
+	world.queue_rect(Vector2i(60, 311), Vector2i(60, 311), MD.Id.MOSS, true)
+	_tick(world, 400)
+	_expect(_count(world, MD.Id.PLANT, 41, 281, 79, SandWorld.H - 2) + _count(world, MD.Id.MOSS, 41, 281, 79, SandWorld.H - 2) > 1, "moss kept growing through the water")
 	_free_world(world)

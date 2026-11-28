@@ -72,8 +72,9 @@ const TNT_MAX_BLAST_RADIUS: int = 30 # piled-up TNT merges into one bigger blast
 const MERGE_DIST: int = 6            # a new blast this close to a young one just grows it
 const MERGE_GROWTH: int = 2          # radius added to the live blast per merged TNT
 const MAX_UNDO: int = 24
-const SAVE_MAGIC: int = 0x53414E33   # "SAN3": grid + sources (5-bit ids)
-const SAVE_MAGIC_V2: int = 0x53414E32   # "SAN2": grid only, still loadable
+const SAVE_MAGIC: int = 0x53414E34   # "SAN4": grid + sources (7-bit ids, 1 shade bit)
+const SAVE_MAGIC_V3: int = 0x53414E33   # "SAN3": grid + sources (5-bit ids), converted on load
+const SAVE_MAGIC_V2: int = 0x53414E32   # "SAN2": grid only (5-bit ids), converted on load
 const SOURCE_FLAG: int = 0x100       # or-ed into the material of a drawing command: "draw sources"
 const MAX_SOURCE_CELLS: int = 4096   # every source cell costs a little each tick, so the total is capped
 const SOURCE_RATE: int = 50          # percent of ticks in which a source cell emits one new cell
@@ -102,7 +103,7 @@ var _rnd: PackedInt32Array
 var _offs4: PackedInt32Array = PackedInt32Array([-SW, SW, -1, 1])
 var _max_id: int = 0
 
-var _grid: PackedByteArray = PackedByteArray()      # low 5 bits id, high 3 bits shade
+var _grid: PackedByteArray = PackedByteArray()      # low 7 bits id, high 1 bit shade
 var _moved: PackedByteArray = PackedByteArray()     # cell already moved this tick
 var _pix: PackedInt32Array = PackedInt32Array()     # one RGBA int32 per cell
 var _changed: PackedByteArray = PackedByteArray()   # chunk flags: something happened here
@@ -579,7 +580,8 @@ func _load_slot(slot: int) -> void:
 	var w: int = file.get_32()
 	var h: int = file.get_32()
 	var raw_size: int = file.get_32()
-	var has_sources: bool = magic == SAVE_MAGIC
+	var has_sources: bool = magic == SAVE_MAGIC or magic == SAVE_MAGIC_V3
+	var old_cells: bool = magic != SAVE_MAGIC     # SAN2 / SAN3 cells use 5-bit ids and 3 shade bits
 	if (not has_sources and magic != SAVE_MAGIC_V2) or w != W or h != H or raw_size != W * H:
 		file.close()
 		message.emit("Slot %d is not compatible with this map" % slot)
@@ -604,6 +606,11 @@ func _load_slot(slot: int) -> void:
 		var row: int = (y + 1) * SW + 1
 		for x in W:
 			var v: int = raw[y * W + x]
+			if old_cells:
+				# Old layout: id in bits 0-4 (31 = a source marker), shade in bits 5-7.
+				# New layout: id in bits 0-6, one shade bit in bit 7 (the old top shade bit).
+				var old_id: int = v & 31
+				v = 0 if old_id == 31 else (old_id | (v & 128))
 			if (v & ID_MASK) > _max_id:
 				v = 0              # never trust unknown ids from a file
 			_grid[row + x] = v
@@ -758,10 +765,11 @@ func _simulate_chunk(cx: int, cy: int, off: int) -> void:
 						any = true
 					continue
 
-			# powders that react while they rest: salt (id 15) and the newer ids (concrete, seed, rust).
-			# One cheap compare for every other powder and liquid.
+			# powders that react while they rest: salt (id 15) and the ids CONCRETE..RUST (23 - 30).
+			# One cheap compare for every other powder and liquid, including all ids above RUST.
+			# A new material with a resting reaction must be added to this range check.
 			var mid: int = v & ID_MASK
-			if mid == SALT or mid >= CONCRETE:
+			if mid == SALT or (mid >= CONCRETE and mid <= RUST):
 				if mid == SALT:
 					if _salt_react(i, r):
 						any = true
@@ -1195,7 +1203,7 @@ func _gas(i: int, r: int) -> void:
 			_put(i, 0)                 # smoke fades quickly
 			return
 	elif chance < 1:
-		_put(i, 0)                     # natural gas thins out very slowly
+		_put(i, 0)                     # every other gas thins out very slowly
 		return
 	var up: int = i - SW
 	if _rise[_grid[up]] == 1 and chance > 150:

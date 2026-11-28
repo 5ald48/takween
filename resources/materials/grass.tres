@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MaterialData" format=3]
+
+[ext_resource type="Script" path="res://resources/material_data.gd" id="1_md"]
+
+[resource]
+script = ExtResource("1_md")
+id = 58
+display_name = "Grass"
+kind = 0
+density = 9
+movable = false
+paintable = true
+solid_brush = true
+ignite_chance = 20
+explosive = false
+dissolvable = true
+color = Color(0.25, 0.6, 0.2, 1)
+use_gradient = false
+color_alt = Color(1, 1, 1, 1)
+shade_strength = 0.25

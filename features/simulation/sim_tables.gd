@@ -5,6 +5,7 @@ extends RefCounted
 ## cell byte: (material id) | (shade << MaterialData.ID_BITS).
 
 const RND_SIZE: int = 65536
+const ID_COUNT: int = MaterialData.ID_MASK + 1   # number of possible material ids (128)
 
 var col: PackedInt32Array = PackedInt32Array()          # cell byte -> RGBA8 packed into an int32
 var kind_of: PackedByteArray = PackedByteArray()        # cell byte -> MaterialData.Kind
@@ -24,9 +25,9 @@ func _init(library: MaterialLibrary) -> void:
 	kind_of.fill(0)
 	rise.resize(256)
 	rise.fill(0)
-	enter.resize(32 * 256)
+	enter.resize(ID_COUNT * 256)
 	enter.fill(0)
-	solid_brush.resize(32)
+	solid_brush.resize(ID_COUNT)
 	solid_brush.fill(0)
 	ignite.resize(256)
 	ignite.fill(0)
@@ -37,7 +38,7 @@ func _init(library: MaterialLibrary) -> void:
 	rnd.resize(RND_SIZE)
 	for i in RND_SIZE:
 		rnd[i] = randi() & 0x3FFFFFFF
-	src_col.resize(512)
+	src_col.resize(ID_COUNT * 2)
 	src_col.fill(_pack(Color.MAGENTA))
 
 	var by_id: Dictionary[int, MaterialData] = {}

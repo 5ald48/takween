@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MaterialData" format=3]
+
+[ext_resource type="Script" path="res://resources/material_data.gd" id="1_md"]
+
+[resource]
+script = ExtResource("1_md")
+id = 45
+display_name = "Napalm"
+kind = 2
+density = 2
+movable = true
+paintable = true
+solid_brush = false
+ignite_chance = 95
+explosive = false
+dissolvable = false
+color = Color(0.95, 0.5, 0.1, 1)
+use_gradient = false
+color_alt = Color(1, 1, 1, 1)
+shade_strength = 0.2

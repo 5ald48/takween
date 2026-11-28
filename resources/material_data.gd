@@ -3,16 +3,23 @@ extends Resource
 ## One material of the sand simulation. Instances live in resources/materials/*.tres.
 ## The simulation reads everything about a material from here (behaviour, density, colors).
 
-enum Id { EMPTY, SAND, WATER, STONE, WOOD, FIRE, OIL, STEAM, LAVA, ACID, PLANT, GUNPOWDER, ICE, SNOW, DIRT, SALT, COAL, ASH, MUD, METAL, GLASS, TNT, GASOLINE, CONCRETE, SEED, SMOKE, NATGAS, VOID, SPRING, C4, RUST }
+enum Id {
+	EMPTY, SAND, WATER, STONE, WOOD, FIRE, OIL, STEAM, LAVA, ACID, PLANT, GUNPOWDER, ICE, SNOW, DIRT, SALT,
+	COAL, ASH, MUD, METAL, GLASS, TNT, GASOLINE, CONCRETE, SEED, SMOKE, NATGAS, VOID, SPRING, C4, RUST,
+	GRAVEL, CLAY, SUGAR, THERMITE, GOLD_DUST, SAWDUST, RED_SAND, BLACK_SAND, LEAVES, HAY,
+	HONEY, MERCURY, SLIME, BLOOD, NAPALM, ALCOHOL, MILK,
+	HYDROGEN, HELIUM, CHLORINE, CLOUD,
+	BRICK, OBSIDIAN, WAX, COPPER, GOLD, DIAMOND, GRASS, PACKED_ICE, MOSS,
+}
 
 ## A cell is one byte: the low ID_BITS bits are the material id, the rest is a random shade.
-const ID_BITS: int = 5
-const ID_MASK: int = 31
-## Shades are 0..SHADE_MAX (3 bits).
-const SHADE_MAX: int = 7
+const ID_BITS: int = 7
+const ID_MASK: int = 127
+## Shades are 0..SHADE_MAX (1 bit: two tones per material).
+const SHADE_MAX: int = 1
 
-## Id 31 is reserved for the indestructible border around the grid (usable ids: 0 - 30).
-const BORDER_ID: int = 31
+## Id 127 is reserved for the indestructible border around the grid (usable ids: 0 - 126).
+const BORDER_ID: int = 127
 
 ## Which behaviour the simulation runs for this material.
 enum Kind { INERT, POWDER, LIQUID, LAVA, FIRE, GAS, ACID, PLANT, ICE, VOID, SPRING }

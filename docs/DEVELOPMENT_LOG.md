@@ -1,5 +1,28 @@
 # Development log
 
+## 2026-11-27 (7-bit ids, 30 new materials)
+- **Cell format widened without a second byte:** 7 bits for the material id (0 - 126, border 127)
+  and 1 shade bit (two tones per material), was 5 + 3. Same one byte per cell, so memory and
+  speed are unchanged. `MaterialData`: `ID_BITS` 7, `ID_MASK` 127, `SHADE_MAX` 1, `BORDER_ID` 127.
+  `SimTables`: tables sized from `ID_COUNT` (128) instead of 32.
+- **30 new materials, ids 31 - 60**, data only (no new reaction code): Gravel, Clay, Sugar,
+  Thermite, Gold Dust, Sawdust, Red Sand, Black Sand, Leaves, Hay, Honey, Mercury, Slime, Blood,
+  Napalm, Alcohol, Milk, Hydrogen, Helium, Chlorine, Cloud, Brick, Obsidian, Wax, Copper, Gold,
+  Diamond, Grass, Packed Ice, Moss. Behavior table: `MATERIALS.md`. The Reactions tab picks up
+  their ignite / dissolve rows from the data. Ids 61 - 126 are free.
+- **Save format SAN4.** SAN3 and SAN2 files are converted on load (5-bit id kept, old marker id
+  31 wiped, top shade bit kept). Design in `SYSTEMS.md`.
+- `sand_world.gd`: the resting-reaction check is now `mid == SALT or (mid >= CONCRETE and mid <= RUST)`
+  so the new ids skip it. A future resting reaction must extend that range (noted in `MATERIALS.md`).
+- `tools/check.gd`: 3 new checks (library ids, old SAN3 save converts, new materials behave) and
+  the save round trip also covers an id above 31.
+- Not done on purpose (needs new reaction code in `SandWorld`): fungus, liquid nitrogen, molten
+  metal, sugar dissolving in water, poisonous chlorine, obsidian from lava + water, melting wax,
+  honey thickness.
+- Known side effect: shades dropped from 8 to 2 tones, so large areas look flatter than before.
+- **Written but not run:** no way to run Godot in this session. The HUD now has 61 buttons; they
+  sit in the side panel's scroll area, so the Tool row is further down. Not checked in the editor.
+
 ## 2026-11-27 (sources)
 - New **Source mode** (key `E`, button under the tool row): Brush, Line, Box and Fill then draw
   endless emitters of the selected material instead of plain material. Design in `SYSTEMS.md`
