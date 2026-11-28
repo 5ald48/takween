@@ -67,6 +67,9 @@ const HELP_HIDE: String = "Hide controls  (H)"
 @onready var _help_toggle: Button = %HelpToggle
 @onready var _help: RichTextLabel = %Help
 @onready var _reaction_list: VBoxContainer = %ReactionList
+@onready var _reaction_title: Label = %ReactionTitle
+@onready var _reaction_picker: VBoxContainer = %ReactionMaterialSections
+@onready var _scroll: ScrollContainer = $SidePanel/Margin/Scroll
 
 var _material_group: ButtonGroup = ButtonGroup.new()
 var _tool_group: ButtonGroup = ButtonGroup.new()
@@ -77,6 +80,9 @@ var _tool_buttons: Array[Button] = []
 var _toast_tween: Tween
 var _swatch_style: StyleBoxFlat = StyleBoxFlat.new()
 var _chip_textures: Dictionary[int, ImageTexture] = {}
+var _reaction_group: ButtonGroup = ButtonGroup.new()
+var _by_id: Dictionary[int, MaterialData] = {}
+var _reactions: Array[ReactionCatalog.Reaction] = []
 
 var _cur_material: int = 0
 var _cur_tool: int = 0
@@ -95,7 +101,8 @@ func _ready() -> void:
 	_style_slider_grabber(_speed_slider)
 	_build_material_buttons()
 	_build_tool_buttons()
-	_build_reaction_list()
+	_build_reaction_data()
+	_build_reaction_picker()
 	for slot in SLOT_COUNT:
 		_slot_option.add_item("Slot %d" % (slot + 1))
 
@@ -174,8 +181,9 @@ func _category_of(kind: MaterialData.Kind) -> int:
 			return 3
 
 
-func _build_material_buttons() -> void:
-	var sections: Array[VBoxContainer] = []
+## Creates the four category sections (header + 2-column grid) under `parent`.
+## Returns the grids, indexed like CATEGORY_NAMES. Used by the Draw tab and the Reactions tab.
+func _build_category_grids(parent: VBoxContainer) -> Array[GridContainer]:
 	var grids: Array[GridContainer] = []
 	for category in CATEGORY_NAMES:
 		var section := VBoxContainer.new()
@@ -190,9 +198,35 @@ func _build_material_buttons() -> void:
 		grid.add_theme_constant_override("h_separation", 5)
 		grid.add_theme_constant_override("v_separation", 5)
 		section.add_child(grid)
-		_material_sections.add_child(section)
-		sections.append(section)
+		parent.add_child(section)
 		grids.append(grid)
+	return grids
+
+
+## Hides the sections that ended up with no material.
+func _hide_empty_sections(grids: Array[GridContainer]) -> void:
+	for grid in grids:
+		grid.get_parent().visible = grid.get_child_count() > 0
+
+
+## One material button (swatch + name), identical in the Draw and Reactions tabs.
+func _make_material_button(data: MaterialData, group: ButtonGroup) -> Button:
+	var button := Button.new()
+	button.toggle_mode = true
+	button.button_group = group
+	button.focus_mode = Control.FOCUS_NONE
+	button.icon = _swatch(data)
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.clip_text = true
+	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	button.custom_minimum_size = Vector2(120, 34)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 14)
+	return button
+
+
+func _build_material_buttons() -> void:
+	var grids: Array[GridContainer] = _build_category_grids(_material_sections)
 
 	# Buttons are created in library order so the 1-9 hotkeys keep their meaning,
 	# but each one is placed in the grid of its category.
@@ -201,16 +235,7 @@ func _build_material_buttons() -> void:
 			continue
 		_material_data[data.id] = data
 		var slot: int = _material_buttons.size()
-		var button := Button.new()
-		button.toggle_mode = true
-		button.button_group = _material_group
-		button.focus_mode = Control.FOCUS_NONE
-		button.icon = _swatch(data)
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.clip_text = true
-		button.custom_minimum_size = Vector2(120, 34)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size", 14)
+		var button: Button = _make_material_button(data, _material_group)
 		if slot < 9:
 			button.text = "%d  %s" % [slot + 1, data.display_name]
 			button.tooltip_text = "%s  (press %d)" % [data.display_name, slot + 1]
@@ -222,8 +247,7 @@ func _build_material_buttons() -> void:
 		_material_buttons.append(button)
 		_material_ids.append(data.id)
 
-	for i in sections.size():
-		sections[i].visible = grids[i].get_child_count() > 0
+	_hide_empty_sections(grids)
 
 
 func _build_tool_buttons() -> void:
@@ -308,20 +332,79 @@ func _swatch(data: MaterialData) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## Fills the Reactions tab from ReactionCatalog: one card per reaction, grouped under headers.
-func _build_reaction_list() -> void:
-	var by_id: Dictionary[int, MaterialData] = {}
+## Reactions tab, data: every reaction from ReactionCatalog, plus a lookup of all materials by id.
+func _build_reaction_data() -> void:
 	for data: MaterialData in library.materials:
-		by_id[data.id] = data
+		_by_id[data.id] = data
+	_reactions = ReactionCatalog.build(library)
+	_reaction_title.text = "PICK A MATERIAL BELOW"
+
+
+## Reactions tab, picker: the same material grid as the Draw tab. Clicking one lists its reactions.
+func _build_reaction_picker() -> void:
+	var grids: Array[GridContainer] = _build_category_grids(_reaction_picker)
+	for data: MaterialData in library.materials:
+		if not data.paintable:
+			continue
+		var button: Button = _make_material_button(data, _reaction_group)
+		button.text = data.display_name
+		button.tooltip_text = "Show the reactions of %s" % data.display_name
+		button.pressed.connect(_show_reactions_for.bind(data.id))
+		grids[_category_of(data.kind)].add_child(button)
+	_hide_empty_sections(grids)
+
+
+## Lists every reaction where the material takes part (on either side), grouped under headers.
+func _show_reactions_for(id: int) -> void:
+	var data: MaterialData = _by_id.get(id)
+	if data == null:
+		return
+	_reaction_title.text = "%s  -  REACTIONS" % data.display_name.to_upper()
+	for child in _reaction_list.get_children():
+		_reaction_list.remove_child(child)
+		child.queue_free()
+
 	var current_group: String = ""
-	for reaction: ReactionCatalog.Reaction in ReactionCatalog.build(library):
+	var found: int = 0
+	for reaction: ReactionCatalog.Reaction in _reactions:
+		if not (reaction.inputs_a.has(id) or reaction.inputs_b.has(id)):
+			continue
 		if reaction.group != current_group:
 			current_group = reaction.group
 			var header := Label.new()
 			header.text = current_group
 			header.theme_type_variation = &"HeaderLabel"
 			_reaction_list.add_child(header)
-		_reaction_list.add_child(_make_reaction_card(reaction, by_id))
+		_reaction_list.add_child(_make_reaction_card(_narrowed_to(reaction, id), _by_id))
+		found += 1
+
+	if found == 0:
+		var empty := Label.new()
+		empty.text = "No reactions: it only moves around and does not react with other materials."
+		empty.theme_type_variation = &"MutedLabel"
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_reaction_list.add_child(empty)
+
+	# The picker is long, so bring the result back into view after the layout updates.
+	_scroll_to_reactions.call_deferred()
+
+
+## Some catalog rows list many materials on one side (acid + every dissolvable material).
+## For the selected material, keep only it on the side where it appears; the other side stays as is.
+func _narrowed_to(reaction: ReactionCatalog.Reaction, id: int) -> ReactionCatalog.Reaction:
+	var a: Array[int] = reaction.inputs_a
+	var b: Array[int] = reaction.inputs_b
+	if a.has(id):
+		a = [id]
+	if b.has(id):
+		b = [id]
+	return ReactionCatalog.Reaction.new(reaction.group, a, b, reaction.result, reaction.chance)
+
+
+func _scroll_to_reactions() -> void:
+	await get_tree().process_frame
+	_scroll.ensure_control_visible(_reaction_title)
 
 
 func _make_reaction_card(reaction: ReactionCatalog.Reaction, by_id: Dictionary[int, MaterialData]) -> PanelContainer:

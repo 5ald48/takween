@@ -75,7 +75,8 @@ One `MaterialData` resource per material in `resources/materials/`, listed in
 7-bit change it showed eight).
 
 ## Reactions tab
-The HUD's third tab lists every reaction. `ReactionCatalog.build()` generates the ignite,
-explode and dissolve rows from the material resources and holds the hard-coded ones (lava +
-water, salt + water, ice, plant, steam). When you change a reaction in `SandWorld`, update the
-matching entry in `reaction_catalog.gd`.
+The HUD's third tab has the same material grid as the Draw tab. Clicking a material lists the
+reactions it takes part in (input on either side), filtered from `ReactionCatalog.build()`, which
+generates the ignite, explode and dissolve rows from the material resources and holds the
+hard-coded ones (lava + water, salt + water, ice, plant, steam). When you change a reaction in
+`SandWorld`, update the matching entry in `reaction_catalog.gd`.

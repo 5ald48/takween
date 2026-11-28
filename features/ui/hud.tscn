@@ -12,7 +12,7 @@ anchors_preset = 11
 anchor_left = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -320.0
+offset_left = -360.0
 grow_horizontal = 0
 grow_vertical = 2
 
@@ -315,13 +315,28 @@ metadata/_tab_index = 2
 [node name="ReactionHint" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/Reactions"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "What happens when two materials touch. Chances are per tick, for one random neighbor cell."
+text = "Pick a material to see what happens when it touches other materials. Chances are per tick, for one random neighbor cell."
+autowrap_mode = 3
+
+[node name="ReactionTitle" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/Reactions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+text = "PICK A MATERIAL BELOW"
 autowrap_mode = 3
 
 [node name="ReactionList" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/Reactions"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
+
+[node name="ReactionSep" type="HSeparator" parent="SidePanel/Margin/Scroll/VBox/Tabs/Reactions"]
+layout_mode = 2
+
+[node name="ReactionMaterialSections" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/Reactions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
 
 [node name="StatsBar" type="PanelContainer" parent="."]
 unique_name_in_owner = true
@@ -330,7 +345,7 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_top = -34.0
-offset_right = -320.0
+offset_right = -360.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
@@ -347,7 +362,7 @@ vertical_alignment = 1
 anchors_preset = 10
 anchor_right = 1.0
 offset_top = 16.0
-offset_right = -320.0
+offset_right = -360.0
 offset_bottom = 64.0
 grow_horizontal = 2
 mouse_filter = 2

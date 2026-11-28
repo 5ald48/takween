@@ -1,5 +1,22 @@
 # Development log
 
+## 2026-11-28 (Reactions tab: pick a material)
+- The Reactions tab now shows the same categorized material grid as the Draw tab. Clicking a
+  material lists only the reactions where it takes part (as either side); the list sits above the
+  grid and the panel scrolls back to it. A material with no reaction shows a short message.
+- `hud.gd`: the grid code was split into `_build_category_grids`, `_make_material_button` and
+  `_hide_empty_sections` (shared by both tabs); `_build_reaction_list` was replaced by
+  `_build_reaction_data`, `_build_reaction_picker` and `_show_reactions_for`.
+  `hud.tscn`: new nodes `ReactionTitle`, `ReactionSep`, `ReactionMaterialSections`.
+- Limit: only reactions where the material is an input are listed, not ones that merely
+  produce it (stone from lava + water). Written but not run: F5, open the Reactions tab, click
+  Sand, Water, Fire, Stone, check the Draw tab still works with keys 1-9.
+- Fix: catalog rows that list many materials on one side (acid + every dissolvable material,
+  lava + every flammable one) showed all of them on the card. `_narrowed_to()` in `hud.gd` now
+  copies the row and keeps only the selected material on the side where it appears, so Concrete
+  shows "Acid + Concrete", not acid + every material. The catalog itself is unchanged. Not run:
+  check Concrete, Wood, Acid and Lava.
+
 ## 2026-11-28 (drawing area recolor)
 - Empty cell color is now `#2B1D14` (`resources/materials/empty.tres`, `color`), a warm dark
   brown that matches the parchment UI and keeps light materials (sand, salt, snow, milk) visible.
