@@ -132,14 +132,6 @@ layout_mode = 2
 theme_override_constants/separation = 8
 metadata/_tab_index = 0
 
-[node name="MaterialSections" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="DrawSep" type="HSeparator" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
-layout_mode = 2
-
 [node name="ToolHeader" type="Label" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
@@ -162,6 +154,14 @@ focus_mode = 0
 min_value = 1.0
 max_value = 30.0
 value = 4.0
+
+[node name="DrawSep" type="HSeparator" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
+layout_mode = 2
+
+[node name="MaterialSections" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs/Draw"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
 
 [node name="World" type="VBoxContainer" parent="SidePanel/Margin/Scroll/VBox/Tabs"]
 visible = false
@@ -284,7 +284,7 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
-theme_override_colors/font_color = Color(0.56, 0.7, 1, 1)
+theme_override_colors/font_color = Color(0.2, 0.36, 0.66, 1)
 flat = true
 text = "Show controls  (H)"
 alignment = 0
@@ -294,15 +294,15 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 bbcode_enabled = true
-text = "[color=#8fb4ff]LMB[/color] draw    [color=#8fb4ff]RMB[/color] erase    [color=#8fb4ff]MMB[/color] pan
-[color=#8fb4ff]Wheel[/color] brush size    [color=#8fb4ff]Ctrl+Wheel[/color] zoom
-[color=#8fb4ff]1-9[/color] material    [color=#8fb4ff]B L R G[/color] tools    [color=#8fb4ff]E[/color] source mode
-[color=#8fb4ff][lb] [rb][/color] brush size
-[color=#8fb4ff]Space[/color] pause    [color=#8fb4ff]N[/color] step    [color=#8fb4ff]C[/color] clear
-[color=#8fb4ff]Ctrl+Z / Ctrl+Y[/color] undo / redo
-[color=#8fb4ff]Ctrl+S / Ctrl+L[/color] save / load slot
-[color=#8fb4ff]F[/color] stats    [color=#8fb4ff]T[/color] threads    [color=#8fb4ff]Home[/color] reset view
-[color=#8fb4ff]Shift[/color] while drawing a box: outline only"
+text = "[color=#2f5a9e]LMB[/color] draw    [color=#2f5a9e]RMB[/color] erase    [color=#2f5a9e]MMB[/color] pan
+[color=#2f5a9e]Wheel[/color] brush size    [color=#2f5a9e]Ctrl+Wheel[/color] zoom
+[color=#2f5a9e]1-9[/color] material    [color=#2f5a9e]B L R G[/color] tools    [color=#2f5a9e]E[/color] source mode
+[color=#2f5a9e][lb] [rb][/color] brush size
+[color=#2f5a9e]Space[/color] pause    [color=#2f5a9e]N[/color] step    [color=#2f5a9e]C[/color] clear
+[color=#2f5a9e]Ctrl+Z / Ctrl+Y[/color] undo / redo
+[color=#2f5a9e]Ctrl+S / Ctrl+L[/color] save / load slot
+[color=#2f5a9e]F[/color] stats    [color=#2f5a9e]T[/color] threads    [color=#2f5a9e]Home[/color] reset view
+[color=#2f5a9e]Shift[/color] while drawing a box: outline only"
 fit_content = true
 scroll_active = false
 

@@ -1,5 +1,43 @@
 # Development log
 
+## 2026-11-28 (drawing area recolor)
+- Empty cell color is now `#2B1D14` (`resources/materials/empty.tres`, `color`), a warm dark
+  brown that matches the parchment UI and keeps light materials (sand, salt, snow, milk) visible.
+- Area outside the map (`default_clear_color` in `project.godot`) is `#1C120C`, darker than the
+  empty cell. The frame around the map (`world_view.gd`, `_draw`) is now brown (0.46, 0.31, 0.18).
+- Written but not run. Check in the editor that dark materials (coal, stone, obsidian) still
+  stand out against the new brown background.
+
+## 2026-11-28 (parchment palette from a reference image)
+- The UI now uses the colors of the uploaded RPG craft-menu reference: cream parchment panels
+  (side panel, cards, popups, tooltip, toast), dark brown frame and borders, green for selected
+  buttons / active tab / slider fill, orange for the Pause and Source toggles, red-brown for
+  Clear map, dark brown text. The stats bar is dark brown with cream text.
+- Because the UI is now light with dark text, text colors in `theme.tres` were inverted
+  (Label, Button, CheckBox, OptionButton, PopupMenu, tabs, tooltip). Hard-coded blues in
+  `hud.tscn` (help toggle, help text `#2f5a9e`) and the swatch edge in `hud.gd` (dark brown)
+  were changed to stay readable.
+- Written but not run. Check in the editor that the text is readable everywhere (tabs, Reactions
+  cards, option button popup, tooltips).
+
+## 2026-11-28 (pixel-art UI, lighter then a bit darker, tools above materials)
+- **Pixel-art look** (`features/ui/theme.tres`, rewritten): every StyleBox is square (no corner
+  radius, `anti_aliasing = false`), 2px borders, buttons have a 4px bottom edge that moves to the
+  top when pressed. Toast has no shadow. `project.godot`: `default_texture_filter=0` (Nearest).
+- **Colors:** first made the backgrounds lighter, then (on request) a bit darker again and the
+  text lighter. Side panel is about (0.135, 0.15, 0.21), buttons (0.23, 0.255, 0.35), cards
+  (0.2, 0.225, 0.31), text near white. All values live in `theme.tres`.
+- **Material swatches** (`hud.gd`, `_swatch`): square chips with a 2px light edge instead of
+  rounded; the current-material swatch has no corner radius. `SWATCH_RADIUS` replaced by
+  `SWATCH_BORDER`.
+- **Tool row above the materials** (`hud.tscn`, Draw tab): order is now tool header, tool row,
+  Source mode, brush size, separator, material sections. No script change was needed (the Source
+  mode button is still inserted after the tool row from code).
+- Font not changed: the default font is still used. A pixel font (with Arabic glyphs if the UI
+  gets translated) still has to be added to `assets/fonts/` and set in the theme.
+- **Written but not run:** no way to run Godot in this session. Check in the editor (F5) that the
+  theme loads, the tool row is on top and the swatches look right.
+
 ## 2026-11-27 (7-bit ids, 30 new materials)
 - **Cell format widened without a second byte:** 7 bits for the material id (0 - 126, border 127)
   and 1 shade bit (two tones per material), was 5 + 3. Same one byte per cell, so memory and

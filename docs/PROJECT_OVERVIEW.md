@@ -13,7 +13,8 @@ The player paints materials onto a 480 x 320 cell map and watches them interact.
 - **Materials**: 21 materials defined as `MaterialData` resources (sand, water, stone, wood,
   fire, oil, steam, lava, acid, plant, gunpowder, ice, snow, dirt, salt, coal, ash, mud,
   metal, glass, TNT).
-- **UI**: tool panel, stats bar, toast messages, Reactions tab.
+- **UI**: tool panel (tools above materials), stats bar, toast messages, Reactions tab. Pixel-art
+  style (square boxes, Nearest filter) defined in `features/ui/theme.tres`.
 
 ## Docs index
 

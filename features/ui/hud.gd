@@ -29,7 +29,7 @@ const TOOL_TIPS: Array[String] = [
 ]
 const SLOT_COUNT: int = 3
 const SWATCH_SIZE: int = 20
-const SWATCH_RADIUS: float = 5.0
+const SWATCH_BORDER: int = 2
 const CATEGORY_NAMES: Array[String] = ["POWDERS", "LIQUIDS", "GASES AND FIRE", "SOLIDS AND OTHER"]
 const HELP_SHOW: String = "Show controls  (H)"
 const HELP_HIDE: String = "Hide controls  (H)"
@@ -83,8 +83,8 @@ var _source_button: Button
 
 
 func _ready() -> void:
-	_swatch_style.set_corner_radius_all(9)
-	_swatch_style.set_border_width_all(2)
+	_swatch_style.set_corner_radius_all(0)
+	_swatch_style.set_border_width_all(3)
 	_current_swatch.add_theme_stylebox_override("panel", _swatch_style)
 
 	_build_material_buttons()
@@ -251,20 +251,19 @@ func _build_tool_buttons() -> void:
 	tool_parent.move_child(_source_button, _tool_row.get_index() + 1)
 
 
-## A small rounded color chip with a soft light edge, so dark materials stay visible.
+## A square pixel-art color chip with a dark brown 2px edge, so light materials stay visible on the parchment panel.
 func _swatch(data: MaterialData) -> ImageTexture:
 	var img: Image = Image.create_empty(SWATCH_SIZE, SWATCH_SIZE, false, Image.FORMAT_RGBA8)
-	var half: float = SWATCH_SIZE * 0.5
 	var last: float = float(SWATCH_SIZE - 1)
+	var edge_color := Color(0.3, 0.19, 0.11, 1.0)
 	for y in SWATCH_SIZE:
 		for x in SWATCH_SIZE:
-			var px: float = absf(float(x) + 0.5 - half) - (half - SWATCH_RADIUS)
-			var py: float = absf(float(y) + 0.5 - half) - (half - SWATCH_RADIUS)
-			var outside: float = Vector2(maxf(px, 0.0), maxf(py, 0.0)).length() - SWATCH_RADIUS
 			var c: Color = data.color_for_shade(float(x) / last)
-			var edge: float = clampf(1.0 + outside, 0.0, 1.0)
-			c = c.lerp(Color(0.8, 0.85, 1.0, 1.0), edge * 0.35)
-			c.a = clampf(0.5 - outside, 0.0, 1.0)
+			var on_edge: bool = x < SWATCH_BORDER or y < SWATCH_BORDER \
+					or x >= SWATCH_SIZE - SWATCH_BORDER or y >= SWATCH_SIZE - SWATCH_BORDER
+			if on_edge:
+				c = c.lerp(edge_color, 0.7)
+			c.a = 1.0
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 
@@ -347,7 +346,7 @@ func _refresh_current() -> void:
 		return
 	var base: Color = data.color_for_shade(0.5)
 	_swatch_style.bg_color = base
-	_swatch_style.border_color = base.lightened(0.4)
+	_swatch_style.border_color = Color(0.3, 0.19, 0.11, 1.0)
 	_current_name.text = data.display_name
 	var info: String = TOOL_NAMES[_cur_tool]
 	if _cur_tool <= 1:

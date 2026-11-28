@@ -54,6 +54,16 @@ source marker id 31 becomes empty (the real sources come back from the list), an
 bit becomes the new single shade bit. Loading checks the header and size, ignores unknown
 material ids, and shows a message for a bad or foreign file.
 
+## UI style
+Pixel-art look, all in `features/ui/theme.tres`: square `StyleBoxFlat`s with `anti_aliasing = false`,
+2px borders, buttons with a 4px bottom edge that flips to the top when pressed. Palette taken from a
+reference image: cream parchment panels, dark brown borders and text, green = selected, orange =
+toggles, red-brown = danger, dark brown stats bar with cream text. To change colors, edit the `bg_color` / `border_color` values
+there (side panel `sb_side`, buttons `sb_btn*`, cards `sb_card`, tabs `sb_tab_*`). The default
+texture filter is Nearest (`project.godot`). Material swatches are drawn in `Hud._swatch()` as
+square chips. In the Draw tab the tool row, Source mode and brush size come first, the
+material sections after them.
+
 ## View
 Zoom levels 1x, 2x, 3x, 4x, 6x, 8x, 12x centered on the cursor; middle mouse pans; mouse wheel
 changes brush size.

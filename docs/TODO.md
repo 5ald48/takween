@@ -8,8 +8,10 @@ Only mark an item done after it is implemented AND verified.
 	  `--headless --path . --quit`, then `--script res://tools/check.gd` (new checks: library ids,
 	  old SAN3 save converts, new materials behave), then F5: scroll the material list, paint a few
 	  of the new materials, save in the editor build before and load after if you have an old slot.
-- [ ] Look at the HUD with 61 material buttons (the Tool row is now far down the scroll area);
-	  decide if the tool row should move above the materials or the list should get tabs
+- [ ] Verify the UI overhaul (written, not run): F5, check the pixel-art theme loads without
+	  errors, the tool row sits above the materials, swatches are square, text is readable on the
+	  new colors. Then pick a pixel font (with Arabic glyphs if the UI will be translated), put it
+	  in `assets/fonts/` and set it in `theme.tres`.
 - [ ] Verify Source mode (written, not run): `--headless --path . --quit`, then `--script res://tools/check.gd`,
 	  then F5: press `E`, draw a Box of water sources above a pool, erase with RMB, undo, save/load,
 	  put Void and TNT next to a source. Then measure `sim_ms` with a full 4096-cell source box.

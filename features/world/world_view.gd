@@ -111,7 +111,7 @@ func _on_resized() -> void:
 ## Thin frame around the map so its edge is visible against the dark background.
 func _draw() -> void:
 	var map_rect := Rect2(_pan, Vector2(SandWorld.W, SandWorld.H) * float(zoom))
-	draw_rect(map_rect.grow(2.0), Color(0.2, 0.23, 0.31, 1.0), false, 2.0)
+	draw_rect(map_rect.grow(2.0), Color(0.46, 0.31, 0.18, 1.0), false, 2.0)
 
 
 func _zoom_step(direction: int) -> void:
