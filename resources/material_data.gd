@@ -10,6 +10,7 @@ enum Id {
 	HONEY, MERCURY, SLIME, BLOOD, NAPALM, ALCOHOL, MILK,
 	HYDROGEN, HELIUM, CHLORINE, CLOUD,
 	BRICK, OBSIDIAN, WAX, COPPER, GOLD, DIAMOND, GRASS, PACKED_ICE, MOSS,
+	BEDROCK,
 }
 
 ## A cell is one byte: the low ID_BITS bits are the material id, the rest is a random shade.
@@ -43,6 +44,9 @@ enum Kind { INERT, POWDER, LIQUID, LAVA, FIRE, GAS, ACID, PLANT, ICE, VOID, SPRI
 @export var explosive: bool = false
 ## Eaten by acid.
 @export var dissolvable: bool = false
+## Survives explosions (gunpowder, TNT, C4, gas pops). The simulation reads this through
+## SimTables.blast_proof, so no material id is hard-coded in the blast code.
+@export var blast_proof: bool = false
 
 @export_group("Color")
 @export var color: Color = Color.WHITE

@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_check_source_survives_and_erases()
 	_check_source_save_load()
 	_check_new_materials()
+	_check_bedrock_is_indestructible()
 	if _failures == 0:
 		print("check.gd: all checks passed")
 	else:
@@ -315,6 +316,36 @@ func _check_rust_eats_metal() -> void:
 	_tick(world, 400)
 	var metal: int = _count(world, MD.Id.METAL, 41, 316, 79, SandWorld.H - 2)
 	_expect(metal < 39 * 3, "some metal turned into rust (%d of %d metal cells left)" % [metal, 39 * 3])
+	_free_world(world)
+
+
+## Blast-proof materials (bedrock, diamond, obsidian, void) survive TNT; bedrock also survives the void.
+func _check_bedrock_is_indestructible() -> void:
+	print("bedrock survives void and a TNT blast")
+	var world: SandWorld = _new_world()
+	world.queue_rect(Vector2i(100, 100), Vector2i(104, 104), MD.Id.BEDROCK, true)
+	world.queue_rect(Vector2i(105, 102), Vector2i(105, 102), MD.Id.VOID, true)
+	_tick(world, 80)
+	_expect(_count(world, MD.Id.BEDROCK, 100, 100, 104, 104) == 25, "the void did not erase any bedrock")
+	_expect(world.get_material_at(105, 102) == MD.Id.VOID, "the void itself is still there")
+	_free_world(world)
+
+	world = _new_world()
+	world.queue_rect(Vector2i(200, 280), Vector2i(204, 284), MD.Id.BEDROCK, true)
+	world.queue_rect(Vector2i(207, 280), Vector2i(209, 282), MD.Id.METAL, true)   # control: a blast destroys metal
+	world.queue_rect(Vector2i(215, 280), Vector2i(219, 284), MD.Id.TNT, true)
+	world.queue_rect(Vector2i(200, 288), Vector2i(204, 288), MD.Id.DIAMOND, true)    # blast-proof too
+	world.queue_rect(Vector2i(200, 290), Vector2i(204, 290), MD.Id.OBSIDIAN, true)  # blast-proof too
+	world.queue_rect(Vector2i(206, 292), Vector2i(210, 292), MD.Id.STONE, true)     # not blast-proof against TNT
+	world.queue_rect(Vector2i(212, 290), Vector2i(212, 290), MD.Id.VOID, true)      # blast-proof too (no neighbours to erase)
+	world.queue_rect(Vector2i(220, 282), Vector2i(220, 282), MD.Id.FIRE, true)
+	_tick(world, 300)
+	_expect(_count(world, MD.Id.METAL, 207, 280, 209, 282) < 9, "the blast happened (the metal control block was damaged)")
+	_expect(_count(world, MD.Id.BEDROCK, 200, 280, 204, 284) == 25, "all bedrock cells survived the TNT blast")
+	_expect(_count(world, MD.Id.DIAMOND, 200, 288, 204, 288) == 5, "all diamond cells survived the TNT blast")
+	_expect(_count(world, MD.Id.OBSIDIAN, 200, 290, 204, 290) == 5, "all obsidian cells survived the TNT blast")
+	_expect(world.get_material_at(212, 290) == MD.Id.VOID, "the void cell survived the TNT blast")
+	_expect(_count(world, MD.Id.STONE, 206, 292, 210, 292) < 5, "stone does not survive a TNT blast")
 	_free_world(world)
 
 

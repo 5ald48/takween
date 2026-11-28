@@ -15,6 +15,7 @@ var solid_brush: PackedByteArray = PackedByteArray()    # material id -> 1 if th
 var ignite: PackedByteArray = PackedByteArray()         # cell byte -> % chance fire/lava ignites it
 var boom: PackedByteArray = PackedByteArray()           # cell byte -> 1 if it explodes when ignited
 var dissolvable: PackedByteArray = PackedByteArray()    # cell byte -> 1 if acid eats it
+var blast_proof: PackedByteArray = PackedByteArray()    # cell byte -> 1 if explosions leave it alone
 var rnd: PackedInt32Array = PackedInt32Array()          # random numbers, replaces randi() in hot loops
 var src_col: PackedInt32Array = PackedInt32Array()      # [(material id << 1) | checker parity] -> RGBA8 of a source marker cell
 
@@ -35,6 +36,8 @@ func _init(library: MaterialLibrary) -> void:
 	boom.fill(0)
 	dissolvable.resize(256)
 	dissolvable.fill(0)
+	blast_proof.resize(256)
+	blast_proof.fill(0)
 	rnd.resize(RND_SIZE)
 	for i in RND_SIZE:
 		rnd[i] = randi() & 0x3FFFFFFF
@@ -64,6 +67,7 @@ func _init(library: MaterialLibrary) -> void:
 		ignite[v] = cell_data.ignite_chance
 		boom[v] = 1 if cell_data.explosive else 0
 		dissolvable[v] = 1 if cell_data.dissolvable else 0
+		blast_proof[v] = 1 if cell_data.blast_proof else 0
 		if cell_data.movable and cell_data.kind != MaterialData.Kind.GAS:
 			rise[v] = 1
 

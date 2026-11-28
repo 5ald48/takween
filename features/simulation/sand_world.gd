@@ -47,6 +47,7 @@ const NATGAS: int = MaterialData.Id.NATGAS
 const C4: int = MaterialData.Id.C4
 const RUST: int = MaterialData.Id.RUST
 const VOID: int = MaterialData.Id.VOID
+const BEDROCK: int = MaterialData.Id.BEDROCK
 const BORDER: int = MaterialData.BORDER_ID
 const ID_MASK: int = MaterialData.ID_MASK
 
@@ -99,6 +100,7 @@ var _enter: PackedByteArray
 var _ignite: PackedByteArray
 var _boom: PackedByteArray
 var _dissolvable: PackedByteArray
+var _blast_proof: PackedByteArray
 var _rnd: PackedInt32Array
 var _offs4: PackedInt32Array = PackedInt32Array([-SW, SW, -1, 1])
 var _max_id: int = 0
@@ -152,6 +154,7 @@ func _ready() -> void:
 	_ignite = _tables.ignite
 	_boom = _tables.boom
 	_dissolvable = _tables.dissolvable
+	_blast_proof = _tables.blast_proof
 	_rnd = _tables.rnd
 	_src_col = _tables.src_col
 	for data in library.materials:
@@ -878,8 +881,8 @@ func _explode(center: int, r: int) -> void:
 				continue
 			var j: int = y * SW + x
 			var t: int = _grid[j] & ID_MASK
-			if t == BORDER or t == STONE:
-				continue            # stone survives the blast
+			if t == BORDER or t == STONE or _blast_proof[_grid[j]] == 1:
+				continue            # gunpowder spares stone and every blast-proof material
 			var rr: int = _rnd[(center + j) & 0xFFFF]
 			if t == EMPTY:
 				if rr % 100 < 35:
@@ -976,8 +979,8 @@ func _blast_ring(center: int, r_in: int, r_out: int, max_r: int) -> void:
 				var j: int = rowbase + dx
 				var v: int = _grid[j]
 				var t: int = v & ID_MASK
-				if t == BORDER or t == STONE:
-					continue                    # stone survives the blast
+				if t == BORDER or _blast_proof[v] == 1:
+					continue                    # TNT / C4 / gas pops: only blast-proof materials survive
 				var rr: int = _rnd[(center + j) & 0xFFFF]
 				var d2: int = dx * dx + dy2
 				if t == EMPTY:
@@ -1101,12 +1104,12 @@ func _rust_react(i: int, r: int) -> bool:
 	return true
 
 
-## Void erases one random neighbour per tick (everything except the map border).
+## Void erases one random neighbour per tick (everything except the map border and bedrock).
 ## True = it erased something, so the chunk stays awake.
 func _void(i: int, r: int) -> bool:
 	var n: int = i + _offs4[(r >> 4) & 3]
 	var t: int = _grid[n] & ID_MASK
-	if t == EMPTY or t == BORDER or t == VOID:
+	if t == EMPTY or t == BORDER or t == VOID or t == BEDROCK:
 		return false
 	_put(n, 0)
 	_moved[n] = 1

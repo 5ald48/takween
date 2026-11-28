@@ -12,7 +12,9 @@ TNT starts a *blast* instead (`_spawn_blast`): a ring that grows 2 cells per tic
 Blasts are advanced at the end of `step()` by `_advance_blasts()`, on one thread after all chunks
 finished, so their radius is not limited by the 16-cell gap between parallel chunks. Each ring
 destroys cells (more near the core), fills empty cells with fire, throws loose cells outward and
-sets off other explosives. Stone and the border survive.
+sets off other explosives. Materials with `blast_proof` (Bedrock, Diamond, Obsidian) and the
+border survive; the flag is read through `SimTables.blast_proof`. Gunpowder's instant blast also
+spares stone, TNT / C4 do not.
 TNT that goes off within 6 cells of a young blast does not start a second one: it makes the live
 blast grow (+2 radius, up to 30), so a big pile gives one big boom instead of many overlapping
 blasts. This merge plus integer-only, inlined ring code is what keeps TNT piles cheap. At most
@@ -70,7 +72,7 @@ changes brush size.
 
 ## Materials
 One `MaterialData` resource per material in `resources/materials/`, listed in
-`resources/material_library.tres`. Ids 0 - 60 are used (0 - 126 are possible). Behavior table:
+`resources/material_library.tres`. Ids 0 - 61 are used (0 - 126 are possible). Behavior table:
 `MATERIALS.md`. Because a cell keeps one shade bit, each material shows two tones (before the
 7-bit change it showed eight).
 

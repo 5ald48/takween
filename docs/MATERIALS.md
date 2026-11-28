@@ -4,7 +4,7 @@
 |---|---|
 | Sand | Powder. Falls and piles up. Eaten by acid. |
 | Water | Liquid. Spreads sideways. Feeds plants, freezes next to ice, puts out fire. |
-| Stone | Static and solid. Survives explosions. Eaten by acid. |
+| Stone | Static and solid. Survives gunpowder (radius 5) but not TNT or C4 blasts. Eaten by acid. |
 | Wood | Static. Burns slowly. Eaten by acid. |
 | Fire | Spreads to flammable neighbors, rises, dies out. Turns water into steam. |
 | Oil | Light liquid that floats on water. Burns very easily. |
@@ -20,17 +20,17 @@
 | Coal | Dark powder. Burns slowly when fire touches it. |
 | Ash | Very light powder. Floats on water. |
 | Mud | Thick liquid. Sinks through water, spreads sideways. |
-| Metal | Static and solid. Acid cannot dissolve it (explosions still destroy it, only stone survives). |
+| Metal | Static and solid. Acid cannot dissolve it (explosions still destroy it). |
 | Glass | Static and solid. Made when lava melts sand. Acid cannot dissolve it. Explosions still destroy it. |
-| TNT | Static block. When fire or lava touches it, a fireball grows to radius 20 over a few ticks: everything except stone is destroyed or turns into fire, sand and water are thrown outward, and other TNT in range chains. |
+| TNT | Static block. When fire or lava touches it, a fireball grows to radius 20 over a few ticks: everything except blast-proof materials (bedrock, diamond, obsidian) is destroyed or turns into fire, sand and water are thrown outward, and other TNT in range chains. |
 | Gasoline | Light liquid, floats on water. Catches fire very easily (90%). |
 | Concrete | Powder. Sets into stone when it touches water. Eaten by acid. |
 | Seed | Light powder. Resting on dirt or mud with water touching it, it sprouts into a plant. Burns. |
 | Smoke | Gas. Left behind by some dying flames. Rises and fades away quickly. |
 | Natural Gas | Gas. Rises and thins out very slowly, so it can be pooled. Burns away at once when lit, and a burning cell sometimes pops with a small blast. |
-| Void | Static. Erases one neighbouring cell every tick (never the map border). |
+| Void | Static. Erases one neighbouring cell every tick (never the map border or bedrock). Blast-proof itself: survives explosions. |
 | Spring | Static. Pours water into the empty cell below it, or beside it when blocked. |
-| C4 | Static block, harder to ignite than TNT. Same kind of growing fireball but bigger (radius 28, up to 30 when piles merge). |
+| C4 | Static block, harder to ignite than TNT. Same kind of growing fireball but bigger (radius 28, up to 30 when piles merge). Only blast-proof materials survive. |
 | Rust | Powder. While water touches it, the metal next to it crumbles into more rust. Metal never rusts by itself, rust has to be painted next to it. |
 
 ### Added with the 7-bit cell layout (ids 31 - 60)
@@ -61,14 +61,15 @@ reaction code of their own. They are data in `resources/materials/*.tres`.
 | Chlorine | Gas, inert (no poison effect yet). Thins out slowly. |
 | Cloud | White gas, inert. Thins out slowly. |
 | Brick | Static and solid. Eaten by acid. |
-| Obsidian | Static and solid. Acid cannot dissolve it. It is not created by lava + water (that still makes stone). |
+| Obsidian | Static and solid. Acid cannot dissolve it. Blast-proof: survives gunpowder, TNT and C4. It is not created by lava + water (that still makes stone). |
 | Wax | Static. Burns. Eaten by acid. It does not melt. |
 | Copper | Static and solid. Eaten by acid. |
 | Gold | Static and solid. Acid cannot dissolve it. |
-| Diamond | Static and solid. Acid cannot dissolve it. Explosions still destroy it. |
+| Diamond | Static and solid. Acid cannot dissolve it. Blast-proof: survives gunpowder, TNT and C4. |
 | Grass | Static. Burns. Eaten by acid. |
 | Packed Ice | Same as Ice (freezes water, melts next to fire or lava), another color. |
 | Moss | Same as Plant (grows through water; water next to it turns into plant cells), another color. |
+| Bedrock | Static and solid. Blast-proof, and nothing else in the simulation destroys it either: void, acid, fire, lava and rust all leave it alone. Only the eraser, Clear map and undo remove it. |
 
 Heavier materials sink through lighter ones (sand sinks in water, oil floats on water, and so on).
 Materials of the same density do not swap places.
@@ -83,9 +84,12 @@ Materials of the same density do not swap places.
    the `id` in the `.tres`).
 
 A cell is one byte: 7 bits for the material id and 1 bit for the shade (two tones per
-material). Usable ids are 0 - 126; id 127 is the map border. **Ids 0 - 60 are used, 61 - 126 are
+material). Usable ids are 0 - 126; id 127 is the map border. **Ids 0 - 61 are used, 62 - 126 are
 free.** If you ever need more than 127 materials, the cell has to become two bytes: plan that as
 its own task (it touches `SimTables`, the save format and the chunk loop).
+
+If a material should survive explosions, tick `blast_proof` in its `.tres` (currently Bedrock,
+Diamond, Obsidian, Void). Stone is the one hard-coded exception: it survives gunpowder only.
 
 If the new material only needs existing behavior (a powder, a liquid, something flammable or
 explosive, something acid can eat), that is all. New behavior goes in `SandWorld`: add a branch

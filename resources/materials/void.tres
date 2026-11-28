@@ -14,6 +14,7 @@ solid_brush = true
 ignite_chance = 0
 explosive = false
 dissolvable = false
+blast_proof = true
 color = Color(0.4, 0.12, 0.6, 1)
 use_gradient = false
 color_alt = Color(1, 1, 1, 1)

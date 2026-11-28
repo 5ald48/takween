@@ -1,5 +1,31 @@
 # Development log
 
+## 2026-11-28 (Bedrock)
+- New material **Bedrock** (id 61, `resources/materials/bedrock.tres`, `MaterialData.Id.BEDROCK`):
+  static, solid, dark purple-grey. Nothing in the simulation destroys it: `_explode` and
+  `_blast_ring` skip it like stone, `_void` skips it, and it is not dissolvable, flammable or
+  rustable. The eraser, Clear map, undo and source drawing can still replace it (editing tools,
+  not simulation).
+- Follow-up: stone no longer survives TNT / C4 blasts (and natural gas pops, which use the same
+  ring code): `_blast_ring` now skips only bedrock and the border. Gunpowder's instant blast
+  (`_explode`) still spares stone. Docs and reaction texts updated.
+- Follow-up 2: new `blast_proof` flag on `MaterialData` (checkbox in the inspector), table
+  `SimTables.blast_proof`, read by `_explode` and `_blast_ring` instead of hard-coded ids. Set on
+  Bedrock, Diamond and Obsidian, so those three survive gunpowder, TNT, C4 and gas pops. Other
+  solids (metal, gold, copper, glass, brick, stone...) are destroyed by TNT / C4. `_void` still
+  has its own Bedrock check. `check.gd` now also tests diamond, obsidian and stone against TNT.
+  The stone-vs-TNT check is random (about 1 in 10^4 to fail by luck).
+- Follow-up 3: Void is now blast-proof itself (`blast_proof = true` in `void.tres`), so it survives
+  explosions. Void still erases everything except the border and Bedrock (it does erase Diamond
+  and Obsidian). `_void` keeps its own Bedrock check and the `BEDROCK` const stays in
+  `sand_world.gd`. `check.gd` tests that a Void cell survives a TNT blast.
+- Files: `bedrock.tres`, `material_library.tres`, `material_data.gd`, `sand_world.gd`
+  (`BEDROCK` const + 3 checks), `reaction_catalog.gd` (new OTHER row, blast texts), `tools/check.gd`
+  (`_check_bedrock_is_indestructible`: void and a TNT blast with a metal control block), docs.
+- **Written but not run:** no way to run Godot or git in this session. Run `--headless --path . --quit`,
+  `--script res://tools/check.gd`, then F5: paint Bedrock (Solids section), surround it with TNT, C4,
+  Void, acid and lava.
+
 ## 2026-11-28 (Reactions tab: pick a material)
 - The Reactions tab now shows the same categorized material grid as the Draw tab. Clicking a
   material lists only the reactions where it takes part (as either side); the list sits above the
